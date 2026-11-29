@@ -70,12 +70,16 @@ class GameViewServiceTest extends TestCase
 
         $sportConfigService = $this->getMockBuilder(SportConfigService::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['getAllFieldLabels'])
+            ->onlyMethods(['getAllFieldLabels', 'getPeriodConfig'])
             ->getMock();
         $sportConfigService->expects($this->once())
             ->method('getAllFieldLabels')
             ->with(1)
             ->willReturn(['FGM' => 'Field Goals Made']);
+        $sportConfigService->expects($this->once())
+            ->method('getPeriodConfig')
+            ->with(1)
+            ->willReturn(['default' => 4, 'supported' => [2, 4], 'names' => [2 => 'Half', 4 => 'Quarter']]);
 
         $service = new GameViewService($gameService, $sportConfigService, $statsService, $gameEavUi);
         $result = $service->getViewData($gameId);
@@ -86,6 +90,7 @@ class GameViewServiceTest extends TestCase
         $this->assertTrue($result['hasPeriodStats']);
         $this->assertSame(['FGM' => 'Field Goals Made'], $result['fieldLabels']);
         $this->assertSame(['FGM' => 1], $result['teamBoxStats']);
+        $this->assertSame(4, $result['defaultPeriodCount']);
     }
 
     /**

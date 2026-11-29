@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Test\TestCase\Controller;
 
 use App\Test\TestCase\Support\TaggingServiceFactoryTestTrait;
+use Cake\ORM\TableRegistry;
 use Cake\TestSuite\IntegrationTestTrait;
 use Cake\TestSuite\TestCase;
 use DateTimeImmutable;
@@ -41,6 +42,8 @@ class GamesControllerTest extends TestCase
         'app.StatBasketGamePerson',
         'app.StatBasketGameTeam',
         'app.StatBasketGameOpponent',
+        'app.StatBaseballGameTeam',
+        'app.StatBaseballGameOpponent',
         'app.TeamSeasonRosters',
         'app.Persons',
     ];
@@ -442,6 +445,75 @@ class GamesControllerTest extends TestCase
             $teamBoxStats['advanced_stats']['FT/FGA'],
             0.0001,
         );
+    }
+
+    /**
+     * Baseball game totals render through the shared public stats element.
+     *
+     * @return void
+     */
+    public function testBaseballGameStatsFrameRendersTeamAndOpponentTotals(): void
+    {
+        $teamsTable = TableRegistry::getTableLocator()->get('Teams');
+        $team = $teamsTable->get(1);
+        $team->set('sport_id', 3);
+        $team->set('sport_key', 'baseball');
+        $teamsTable->saveOrFail($team);
+
+        $gameTeamTable = TableRegistry::getTableLocator()->get('StatBaseballGameTeam');
+        $teamStats = $gameTeamTable->newEmptyEntity();
+        $teamStats->set([
+            'game_id' => 1,
+            'season_totals_applied' => false,
+            'GP' => 1,
+            'AB' => 10,
+            'R' => 5,
+            'H' => 4,
+            'B2' => 1,
+            'B3' => 0,
+            'HR' => 0,
+            'BB' => 1,
+            'HBP' => 0,
+            'SF' => 0,
+            'PO' => 10,
+            'A' => 5,
+            'E' => 1,
+            'IP_OUTS' => 21,
+            'ER' => 2,
+        ]);
+        $gameTeamTable->saveOrFail($teamStats);
+
+        $opponentTable = TableRegistry::getTableLocator()->get('StatBaseballGameOpponent');
+        $opponentStats = $opponentTable->newEmptyEntity();
+        $opponentStats->set([
+            'game_id' => 1,
+            'season_totals_applied' => false,
+            'GP' => 1,
+            'AB' => 10,
+            'R' => 2,
+            'H' => 3,
+            'B2' => 1,
+            'B3' => 0,
+            'HR' => 0,
+            'BB' => 1,
+            'HBP' => 0,
+            'SF' => 0,
+            'PO' => 8,
+            'A' => 4,
+            'E' => 2,
+            'IP_OUTS' => 21,
+            'ER' => 5,
+        ]);
+        $opponentTable->saveOrFail($opponentStats);
+
+        $this->replaceRequest(['query' => ['sport' => 'baseball', 'team' => '1']]);
+        $this->get('/games/stats/1?sport=baseball&team=1');
+
+        $this->assertResponseOk();
+        $this->assertResponseContains('Team and Opponent Totals');
+        $this->assertResponseContains('Batting');
+        $this->assertResponseContains('Pitching');
+        $this->assertResponseContains('ERA');
     }
 
     /**

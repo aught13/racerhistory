@@ -42,6 +42,8 @@ class SeasonsControllerTest extends TestCase
         'app.StatBasketSeasonPerson',
         'app.StatBasketSeasonTeam',
         'app.StatBasketSeasonOpponent',
+        'app.StatBaseballSeasonTeam',
+        'app.StatBaseballSeasonOpponent',
         'app.Advertisements',
         'app.AdvertisingSettings',
     ];
@@ -215,6 +217,69 @@ class SeasonsControllerTest extends TestCase
         $this->assertResponseContains('<meta property="twitter:image" content="/img/storage/');
         $this->assertStringNotContainsString('Undefined variable $page', (string)$this->_response->getBody());
         $this->assertStringNotContainsString('Undefined variable $limit', (string)$this->_response->getBody());
+    }
+
+    /**
+     * Baseball season totals render through the shared public stats element.
+     *
+     * @return void
+     */
+    public function testBaseballSeasonViewRendersTeamAndOpponentTotals(): void
+    {
+        $teamsTable = TableRegistry::getTableLocator()->get('Teams');
+        $team = $teamsTable->get(1);
+        $team->set('sport_id', 3);
+        $team->set('sport_key', 'baseball');
+        $teamsTable->saveOrFail($team);
+
+        $teamStatsTable = TableRegistry::getTableLocator()->get('StatBaseballSeasonTeam');
+        $teamStatsTable->saveOrFail($teamStatsTable->newEntity([
+            'team_season_id' => 1,
+            'GP' => 60,
+            'AB' => 100,
+            'R' => 30,
+            'H' => 40,
+            'B2' => 5,
+            'B3' => 1,
+            'HR' => 2,
+            'BB' => 10,
+            'HBP' => 2,
+            'SF' => 1,
+            'PO' => 100,
+            'A' => 50,
+            'E' => 5,
+            'IP_OUTS' => 210,
+            'ER' => 10,
+        ]));
+        $opponentStatsTable = TableRegistry::getTableLocator()->get('StatBaseballSeasonOpponent');
+        $opponentStatsTable->saveOrFail($opponentStatsTable->newEntity([
+            'team_season_id' => 1,
+            'GP' => 60,
+            'AB' => 100,
+            'R' => 20,
+            'H' => 30,
+            'B2' => 4,
+            'B3' => 1,
+            'HR' => 1,
+            'BB' => 8,
+            'HBP' => 1,
+            'SF' => 1,
+            'PO' => 95,
+            'A' => 45,
+            'E' => 8,
+            'IP_OUTS' => 210,
+            'ER' => 15,
+        ]));
+
+        $this->replaceRequest(['query' => ['sport' => 'baseball', 'team' => '1']]);
+        $this->get('/seasons/1?sport=baseball&team=1');
+
+        $this->assertResponseOk();
+        $this->assertResponseContains('Batting');
+        $this->assertResponseContains('Pitching');
+        $this->assertResponseContains('Fielding');
+        $this->assertResponseContains('ERA');
+        $this->assertResponseContains('Opponents');
     }
 
     /**

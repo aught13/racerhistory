@@ -66,6 +66,9 @@ class GameUpsertService
         $game->set('team_season_id', $teamSeasonId);
 
         $metadata = $this->gameService->getGameEavMetadata(null, $teamSeasonId);
+        $defaultPeriods = (int)$this->sportConfigService
+            ->getPeriodConfig((int)$metadata['sportId'])['default'];
+        $game->set('periods', (string)$defaultPeriods);
 
         return $this->buildUpsertViewData($game, $metadata, []);
     }
@@ -87,6 +90,9 @@ class GameUpsertService
 
         $metadata = $this->gameService->getGameEavMetadata(null, $teamSeasonId);
         $sportId = (int)$metadata['sportId'];
+        if (!isset($data['periods']) || $data['periods'] === '') {
+            $data['periods'] = (int)$this->sportConfigService->getPeriodConfig($sportId)['default'];
+        }
 
         $newOpponentId = null;
         $trackNewOpponent = !empty($data['new_opponent']['opponent_name']);
@@ -182,6 +188,11 @@ class GameUpsertService
     {
         $game = $this->getGameForEdit($gameId, $identity);
         $metadata = $this->gameService->getGameEavMetadata($gameId, null);
+        if (empty($game->get('periods'))) {
+            $defaultPeriods = (int)$this->sportConfigService
+                ->getPeriodConfig((int)$metadata['sportId'])['default'];
+            $game->set('periods', (string)$defaultPeriods);
+        }
 
         return $this->buildUpsertViewData($game, $metadata, $metadata['values'] ?? []);
     }
@@ -212,8 +223,9 @@ class GameUpsertService
         $team = $game->team_season->team;
         $sportId = $this->teamSportContextService->resolveSportIdFromTeam($team);
 
-        if ((!isset($data['periods']) || $data['periods'] === '') && $game->get('periods') !== null) {
-            $data['periods'] = (int)$game->get('periods');
+        if (!isset($data['periods']) || $data['periods'] === '') {
+            $data['periods'] = (int)($game->get('periods')
+                ?: ($sportId !== null ? $this->sportConfigService->getPeriodConfig($sportId)['default'] : 2));
         }
 
         $eavErrors = $sportId ? $this->sportConfigService->validatePeriodScores((int)$sportId, $data) : [];
@@ -322,6 +334,19 @@ class GameUpsertService
         $sportName = (string)($metadata['sportName'] ?? '');
         $sportConfigs = $metadata['configs'] ?? [];
         $eavTemplate = $metadata['eavTemplate'] ?? [];
+        $periodConfig = $sportId > 0
+            ? $this->sportConfigService->getPeriodConfig($sportId)
+            : ['supported' => [2, 4], 'default' => 2, 'names' => [2 => 'Half', 4 => 'Quarter']];
+        $periodOptions = [];
+        foreach ($periodConfig['supported'] as $periodCount) {
+            $periodName = (string)($periodConfig['names'][$periodCount] ?? 'Period');
+            $pluralName = match (strtolower($periodName)) {
+                'half' => 'halves',
+                'inning' => 'innings',
+                default => strtolower($periodName) . 's',
+            };
+            $periodOptions[$periodCount] = $periodCount . ' ' . $pluralName;
+        }
 
         $legacyMappedEav = $this->gameEavUi->mapLegacyKeys($eav);
 
@@ -335,6 +360,8 @@ class GameUpsertService
             'sportName' => $sportName,
             'sportConfigs' => $sportConfigs,
             'eavTemplate' => $eavTemplate,
+            'periodOptions' => $periodOptions,
+            'defaultPeriodCount' => (int)$periodConfig['default'],
             'legacyMappedEav' => $legacyMappedEav,
             'lookupDisplays' => $lookupDisplays,
         ];

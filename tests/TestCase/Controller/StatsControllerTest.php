@@ -179,6 +179,8 @@ class StatsControllerTest extends TestCase
         $this->get('/stats');
         $this->assertResponseOk();
 
+        $this->assertSame(['basketball' => 'Basketball'], $this->viewVariable('supportedSports'));
+        $this->assertSame('basketball', $this->viewVariable('publicScope')['sportKey']);
         $currentSport = $this->viewVariable('currentSport');
         $this->assertSame('basketball', $currentSport);
         $this->assertSame('basketball', $this->viewVariable('publicScope')['sportKey']);

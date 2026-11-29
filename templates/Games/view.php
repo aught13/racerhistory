@@ -41,8 +41,11 @@ $seasonLabel = $seasonStart && $seasonEnd
 $resultFlag = $game->result_flag ?? null;
 $sportName = $game->team_season->team->sport_name ?? $game->team_season->team->sport->sport_name ?? 'Sport';
 
-$periods = 2;
-$otPeriods = 0;
+$periods = (int)($game->periods ?? 0);
+if ($periods < 1) {
+    $periods = max(1, (int)($defaultPeriodCount ?? 2));
+}
+$otPeriods = max(0, (int)($game->ot ?? 0));
 foreach ($eav as $key => $value) {
     if (preg_match('/^period_(\d+)_team$/', (string)$key, $match)) {
         $periods = max($periods, (int)$match[1]);

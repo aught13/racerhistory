@@ -133,7 +133,7 @@ class SportsTableTest extends TestCase
     {
         // Test find all
         $sports = $this->Sports->find()->all();
-        $this->assertCount(3, $sports);
+        $this->assertCount(4, $sports);
 
         // Test find by name
         $sport = $this->Sports->find()->where(['sport_name' => 'Basketball'])->first();

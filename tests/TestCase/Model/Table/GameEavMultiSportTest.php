@@ -119,6 +119,24 @@ class GameEavMultiSportTest extends TestCase
     }
 
     /**
+     * Baseball and softball templates use configured inning counts and labels.
+     *
+     * @return void
+     */
+    public function testBaseballAndSoftballUseInningLabelsAndRegulationCounts(): void
+    {
+        $baseballTemplate = $this->GameEav->getEavTemplateForSport(3, '9', '0');
+        $softballTemplate = $this->GameEav->getEavTemplateForSport(4, '7', '0');
+
+        $this->assertArrayHasKey('period_9_team', $baseballTemplate);
+        $this->assertArrayNotHasKey('period_10_team', $baseballTemplate);
+        $this->assertStringContainsString('Inning', $baseballTemplate['period_1_team']['display_label']);
+        $this->assertArrayHasKey('period_7_team', $softballTemplate);
+        $this->assertArrayNotHasKey('period_8_team', $softballTemplate);
+        $this->assertStringContainsString('Inning', $softballTemplate['period_1_team']['display_label']);
+    }
+
+    /**
      * Test bulk attribute saving
      *
      * @return void

@@ -43,6 +43,8 @@ class StatsService
      */
     protected array $sportServiceMap = [
         'basketball' => BasketballStatsService::class,
+        'baseball' => BaseballSoftballStatsService::class,
+        'softball' => BaseballSoftballStatsService::class,
         // Future sports will be added here:
         // 'football' => FootballStatsService::class,
         // 'soccer' => SoccerStatsService::class,
@@ -55,6 +57,8 @@ class StatsService
      */
     protected array $seasonStatsElements = [
         'basketball' => 'Seasons/basketball_season_stats',
+        'baseball' => 'Seasons/baseball_softball_season_stats',
+        'softball' => 'Seasons/baseball_softball_season_stats',
     ];
 
     /**
@@ -64,6 +68,8 @@ class StatsService
      */
     protected array $adminSeasonStatsElements = [
         'basketball' => 'Admin/basketball_season_stats',
+        'baseball' => 'Admin/baseball_softball_season_stats',
+        'softball' => 'Admin/baseball_softball_season_stats',
     ];
 
     /**
@@ -73,6 +79,8 @@ class StatsService
      */
     protected array $gameStatsElements = [
         'basketball' => 'Games/basketball_game_stats',
+        'baseball' => 'Games/baseball_softball_game_stats',
+        'softball' => 'Games/baseball_softball_game_stats',
     ];
 
     /**
@@ -502,6 +510,47 @@ class StatsService
         }
 
         return $supportedSports;
+    }
+
+    /**
+     * Return sports that support the shared searchable stats reports.
+     *
+     * @return list<string>
+     */
+    public function getReportSupportedSports(): array
+    {
+        $supportedSports = [];
+        foreach ($this->getSupportedSports() as $sportKey) {
+            $sportId = $this->sportConfig->getIdByKey($sportKey);
+            if ($sportId === null) {
+                continue;
+            }
+
+            $service = $this->getSportService($sportId);
+            if (
+                $service !== null
+                && method_exists($service, 'searchPlayerSeasonStats')
+                && method_exists($service, 'searchTeamSeasonStats')
+            ) {
+                $supportedSports[] = $sportKey;
+            }
+        }
+
+        return $supportedSports;
+    }
+
+    /**
+     * Determine whether a sport supports the searchable stats report pages.
+     *
+     * @param int $sportId Sport ID.
+     * @return bool
+     */
+    public function hasReportSupport(int $sportId): bool
+    {
+        $sportKey = $this->sportConfig->getKeyById($sportId);
+
+        return $sportKey !== null
+            && in_array($sportKey, $this->getReportSupportedSports(), true);
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Model\Entity\Sport;
 use App\Model\Entity\Team;
 use App\Model\Entity\TeamSeason;
 use App\Model\Table\GamesTable;
+use App\Service\AdminDataScopeService;
 use App\Service\GameEavUiService;
 use App\Service\GameService;
 use App\Service\GameUpsertService;
@@ -18,6 +19,58 @@ use Cake\TestSuite\TestCase;
 
 class GameUpsertServiceTest extends TestCase
 {
+    /**
+     * Softball add forms use the configured seven-inning default.
+     *
+     * @return void
+     */
+    public function testAddViewDataUsesSoftballPeriodConfiguration(): void
+    {
+        $game = new Game();
+        $metadata = [
+            'sportId' => 4,
+            'sportName' => 'Softball',
+            'configs' => [],
+            'eavTemplate' => [],
+            'values' => [],
+        ];
+        $gamesTable = $this->getMockBuilder(GamesTable::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['newEmptyEntity'])
+            ->getMock();
+        $gamesTable->method('newEmptyEntity')->willReturn($game);
+
+        $gameService = $this->getMockBuilder(GameService::class)
+            ->onlyMethods(['getGameEavMetadata'])
+            ->getMock();
+        $gameService->expects($this->once())
+            ->method('getGameEavMetadata')
+            ->with(null, 12)
+            ->willReturn($metadata);
+
+        $sportConfig = $this->getMockBuilder(SportConfigService::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getPeriodConfig'])
+            ->getMock();
+        $sportConfig->method('getPeriodConfig')
+            ->with(4)
+            ->willReturn(['default' => 7, 'supported' => [7], 'names' => [7 => 'Inning']]);
+
+        $gameEavUi = $this->getMockBuilder(GameEavUiService::class)
+            ->onlyMethods(['mapLegacyKeys'])
+            ->getMock();
+        $gameEavUi->method('mapLegacyKeys')->willReturn([]);
+        $scope = $this->createMock(AdminDataScopeService::class);
+        $scope->method('canAccessTeamSeason')->willReturn(true);
+
+        $service = new GameUpsertService($gamesTable, $gameService, $sportConfig, $gameEavUi, $scope);
+        $result = $service->getAddViewData(12, $this->adminIdentity());
+
+        $this->assertSame('7', $game->get('periods'));
+        $this->assertSame(7, $result['defaultPeriodCount']);
+        $this->assertSame([7 => '7 innings'], $result['periodOptions']);
+    }
+
     /**
      * Tests process add returns errors and view data when period validation fails.
      */
@@ -58,11 +111,14 @@ class GameUpsertServiceTest extends TestCase
 
         $sportConfig = $this->getMockBuilder(SportConfigService::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['validatePeriodScores'])
+            ->onlyMethods(['validatePeriodScores', 'getPeriodConfig'])
             ->getMock();
+        $sportConfig->method('getPeriodConfig')
+            ->with(1)
+            ->willReturn(['default' => 4, 'supported' => [2, 4], 'names' => [2 => 'Half', 4 => 'Quarter']]);
         $sportConfig->expects($this->once())
             ->method('validatePeriodScores')
-            ->with(1, $this->isType('array'))
+            ->with(1, $this->callback(static fn(array $data): bool => $data['periods'] === 4))
             ->willReturn(['Team period scores (10) must equal final team score (20)']);
 
         $eavUi = $this->getMockBuilder(GameEavUiService::class)
@@ -147,8 +203,11 @@ class GameUpsertServiceTest extends TestCase
 
         $sportConfig = $this->getMockBuilder(SportConfigService::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['validatePeriodScores'])
+            ->onlyMethods(['validatePeriodScores', 'getPeriodConfig'])
             ->getMock();
+        $sportConfig->method('getPeriodConfig')
+            ->with(1)
+            ->willReturn(['default' => 4, 'supported' => [2, 4], 'names' => [2 => 'Half', 4 => 'Quarter']]);
         $sportConfig->expects($this->once())
             ->method('validatePeriodScores')
             ->willReturn([]);
@@ -237,8 +296,11 @@ class GameUpsertServiceTest extends TestCase
 
         $sportConfig = $this->getMockBuilder(SportConfigService::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['validatePeriodScores'])
+            ->onlyMethods(['validatePeriodScores', 'getPeriodConfig'])
             ->getMock();
+        $sportConfig->method('getPeriodConfig')
+            ->with(1)
+            ->willReturn(['default' => 4, 'supported' => [2, 4], 'names' => [2 => 'Half', 4 => 'Quarter']]);
         $sportConfig->expects($this->once())
             ->method('validatePeriodScores')
             ->with(1, $this->callback(static fn(array $data): bool => $data['periods'] === 4))
@@ -305,8 +367,11 @@ class GameUpsertServiceTest extends TestCase
 
         $sportConfig = $this->getMockBuilder(SportConfigService::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['validatePeriodScores'])
+            ->onlyMethods(['validatePeriodScores', 'getPeriodConfig'])
             ->getMock();
+        $sportConfig->method('getPeriodConfig')
+            ->with(1)
+            ->willReturn(['default' => 4, 'supported' => [2, 4], 'names' => [2 => 'Half', 4 => 'Quarter']]);
         $sportConfig->method('validatePeriodScores')->willReturn([]);
 
         $eavUi = $this->getMockBuilder(GameEavUiService::class)->getMock();
@@ -356,8 +421,11 @@ class GameUpsertServiceTest extends TestCase
 
         $sportConfig = $this->getMockBuilder(SportConfigService::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['validatePeriodScores'])
+            ->onlyMethods(['validatePeriodScores', 'getPeriodConfig'])
             ->getMock();
+        $sportConfig->method('getPeriodConfig')
+            ->with(1)
+            ->willReturn(['default' => 4, 'supported' => [2, 4], 'names' => [2 => 'Half', 4 => 'Quarter']]);
         $sportConfig->method('validatePeriodScores')->willReturn([]);
 
         $eavUi = $this->getMockBuilder(GameEavUiService::class)->getMock();

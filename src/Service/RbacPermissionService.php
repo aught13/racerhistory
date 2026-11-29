@@ -91,6 +91,8 @@ class RbacPermissionService
         'StatBasketSeasonPerson' => 'TeamSeasons',
         'StatBasketSeasonTeam' => 'TeamSeasons',
         'StatBasketSeasonOpponent' => 'TeamSeasons',
+        'BaseballSoftballGameStats' => 'Games',
+        'BaseballSoftballSeasonStats' => 'TeamSeasons',
     ];
 
     /**
@@ -124,6 +126,8 @@ class RbacPermissionService
         'addResults' => 'update',
         'gameBox' => 'update',
         'gameBoxPeriods' => 'update',
+        'import' => 'update',
+        'csvTemplate' => 'read',
         'edit' => 'update',
         'bulkEdit' => 'update',
         'manage' => 'update',

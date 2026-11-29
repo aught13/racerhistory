@@ -299,6 +299,17 @@ class AdminDataScopeService
             return $this->canAccessGame($identity, $recordId);
         }
 
+        if (
+            $controller === 'BaseballSoftballGameStats'
+            && in_array($action, ['edit', 'import', 'csvTemplate'], true)
+        ) {
+            return $this->canAccessGame($identity, $recordId);
+        }
+
+        if ($controller === 'BaseballSoftballSeasonStats' && $action === 'edit') {
+            return $this->canAccessTeamSeason($identity, $recordId);
+        }
+
         if (in_array($controller, ['StatBasketGamePerson', 'StatBasketGameOpponent'], true)) {
             if (in_array($action, ['view', 'add', 'bulkAdd'], true)) {
                 return $this->canAccessGame($identity, $recordId);

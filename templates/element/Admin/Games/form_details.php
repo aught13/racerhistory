@@ -39,7 +39,11 @@ $gameTypeSearchUrl = $this->Url->build(['prefix' => 'Admin', 'controller' => 'Ga
             'class' => 'form-select',
             'required' => true,
             'id' => 'team-season-select',
-            'data-sport-url' => $this->Url->build(['action' => 'sportFormData']),
+            'data-sport-url' => $this->Url->build([
+                'prefix' => 'Admin',
+                'controller' => 'Games',
+                'action' => 'ajaxGameEavMeta',
+            ]),
         ]) ?>
         <div id="sport-indicator" class="mt-2" style="display: none;">
             <div class="alert alert-info">
@@ -160,10 +164,11 @@ $gameTypeSearchUrl = $this->Url->build(['prefix' => 'Admin', 'controller' => 'Ga
                 <?= $this->Form->control('periods', [
                     'label' => 'Periods',
                     'type' => 'select',
-                    'options' => [2 => '2 (Halves)', 4 => '4 (Quarters)'],
+                    'options' => $periodOptions ?? [2 => '2 halves', 4 => '4 quarters'],
                     'class' => 'form-select',
-                    'default' => 2,
+                    'default' => $defaultPeriodCount ?? 2,
                 ]) ?>
+                <small class="form-text text-muted">Choose the number of regulation periods for this sport.</small>
             </div>
         </div>
     </div>
