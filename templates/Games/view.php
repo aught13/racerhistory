@@ -82,7 +82,16 @@ if (!empty($game->game_time)) {
 
 $this->assign('title', sprintf('%s vs %s', $teamNickname, $opponentName));
 $this->assign('socialTitle', sprintf('%s vs %s', $teamNickname, $opponentName));
-$this->assign('socialDescription', sprintf('%s %s %s at %s on RacerHistory.', $teamNickname, $game->pts_mur ?? '', $opponentName, $gameDate ?: 'the date listed'));
+$teamScore = trim((string)($game->pts_mur ?? ''));
+$opponentScore = trim((string)($game->pts_opp ?? ''));
+$socialScoreSummary = sprintf('%s vs %s', $teamNickname, $opponentName);
+if ($teamScore !== '' && $opponentScore !== '') {
+    $socialScoreSummary = sprintf('%s %s, %s %s', $teamNickname, $teamScore, $opponentName, $opponentScore);
+}
+$this->assign(
+    'socialDescription',
+    sprintf('%s at %s on RacerHistory.', $socialScoreSummary, $gameDate ?: 'the date listed'),
+);
 if (!empty($images)) {
     $gameSocialImageCandidates = [];
     foreach ($images as $gameImage) {
