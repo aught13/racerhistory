@@ -418,6 +418,7 @@ class GamesControllerTest extends TestCase
         $this->assertResponseContains('Player Stats');
         $this->assertResponseContains('Basic Box Score Stats');
         $this->assertResponseContains('Advanced Box Score Stats');
+        $this->assertResponseContains('Basketball Advanced Stats Glossary');
         $this->assertResponseNotContains('marks the highest value');
         $this->assertResponseNotContains('* = game starter.');
         $this->assertResponseNotContains('GS = games started.');

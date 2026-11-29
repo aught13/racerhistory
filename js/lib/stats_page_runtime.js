@@ -6,7 +6,12 @@
  * drag-to-scroll on wide tables. Initializes on DOMContentLoaded and turbo:load.
  */
 
-import { copySearchBuilderLinkToClipboard } from "../lib/datatables_searchbuilder_url_state.mjs";
+import {
+    copySearchBuilderLinkToClipboard,
+    getSearchBuilderStateFromUrl,
+    initializeSearchBuilderUrlState,
+    restoreSearchBuilderStateFromUrl,
+} from "../lib/datatables_searchbuilder_url_state.mjs";
 
 /** Stat column header labels that contain numeric data. */
 const NUMERIC_COLUMNS = [
@@ -28,6 +33,27 @@ const NUMERIC_COLUMNS = [
     "TRN",
     "PF",
     "PTS",
+    "PPG",
+    "2PM",
+    "2PA",
+    "FG%",
+    "2P%",
+    "3P%",
+    "FT%",
+    "FT/FGA",
+    "TS%",
+    "eFG%",
+    "3PAr",
+    "FTr",
+    "ORB%",
+    "DRB%",
+    "TRB%",
+    "AST%",
+    "STL%",
+    "BLK%",
+    "TOV%",
+    "USG%",
+    "PProd",
     "Seasons",
     "#",
 ];
@@ -36,6 +62,9 @@ const NUMERIC_COLUMNS = [
 const SCROLLER_THRESHOLD = 75;
 const dragScrollListeners = new WeakMap();
 const cardHoverListeners = new WeakMap();
+const statsTableInstances = new WeakMap();
+const statsTableInitPromises = new WeakMap();
+const statsTabListeners = new WeakMap();
 
 function resolveRoot(root) {
     return typeof root?.querySelector === "function" ? root : document;
@@ -96,63 +125,6 @@ async function ensureDataTablesLoaded() {
 }
 
 /**
- * Extract SearchBuilder state from URL query parameter.
- *
- * @returns {object|null} Parsed SearchBuilder state or null
- */
-function getSearchBuilderStateFromUrl() {
-    const params = new URLSearchParams(window.location.search);
-    const stateStr = params.get("searchBuilder");
-    if (!stateStr) {
-        return null;
-    }
-    try {
-        return JSON.parse(decodeURIComponent(stateStr));
-    } catch (err) {
-        console.warn("Failed to parse searchBuilder URL state:", err);
-        return null;
-    }
-}
-
-/**
- * Apply SearchBuilder state from URL after SearchBuilder is initialized.
- * Note: SearchBuilder 1.4.2 doesn't have setState(), so we rebuild with saved criteria.
- *
- * @param {object} dt DataTables instance
- * @returns {Promise<void>}
- */
-async function restoreSearchBuilderStateFromUrl(dt) {
-    if (!dt || !dt.searchBuilder) {
-        return;
-    }
-    const state = getSearchBuilderStateFromUrl();
-    if (state && state.criteria && Array.isArray(state.criteria)) {
-        try {
-            // Clear existing criteria by clearing the container
-            const container = dt.searchBuilder.container();
-            if (container) {
-                container.empty();
-            }
-
-            // Rebuild SearchBuilder (this clears the criteria builder UI)
-            dt.searchBuilder.rebuild();
-
-            // Note: Full programmatic restoration of criteria would require
-            // accessing internal SearchBuilder APIs or using StateRestore extension.
-            // For now, the URL is preserved so users can see the filter state was requested,
-            // but criteria won't visually restore until SearchBuilder exposes setState API.
-            console.log("SearchBuilder state in URL:", state);
-            await new Promise((resolve) => setTimeout(resolve, 0));
-        } catch (err) {
-            console.warn(
-                "Failed to restore SearchBuilder state from URL:",
-                err,
-            );
-        }
-    }
-}
-
-/**
  * Copy current SearchBuilder state to clipboard as a shareable URL.
  * Now delegates to the centralized extension.
  *
@@ -169,16 +141,68 @@ async function copySearchBuilderLinkToClipboardLocal(dt) {
  */
 function initStatsPage(root = document) {
     root = resolveRoot(root);
-    const table = root.querySelector("#stats-results-table");
+    const tables = Array.from(
+        root.querySelectorAll(
+            ".stats-results-table[data-ajax-url], #stats-results-table[data-ajax-url]",
+        ),
+    );
     const cards = root.querySelector("#stats-type-cards");
 
-    if (table) {
-        initStatsDataTable(table, root);
+    const activeTable =
+        tables.find((table) => isStatsTablePanelActive(table)) || tables[0];
+    if (activeTable) {
+        initStatsDataTable(activeTable, root);
+    }
+
+    const tabs = root.querySelectorAll(
+        "[data-bs-toggle='tab'][data-stats-view-tab]",
+    );
+    if (tabs.length > 1 && !statsTabListeners.has(root)) {
+        const handleTabShown = (event) => {
+            const tab = event.target?.closest?.("[data-bs-toggle='tab']");
+            const targetSelector = tab?.getAttribute("data-bs-target");
+            if (!targetSelector) {
+                return;
+            }
+            const panel = root.querySelector(targetSelector);
+            const viewId =
+                tab.dataset.statsViewTab || panel?.dataset.statsPanel;
+            if (viewId) {
+                updateStatsViewUrl(viewId, root.dataset.statsDefaultView);
+            }
+            const table = panel?.querySelector(
+                ".stats-results-table[data-ajax-url], #stats-results-table[data-ajax-url]",
+            );
+            if (table) {
+                initStatsDataTable(table, root);
+            }
+        };
+        root.addEventListener("shown.bs.tab", handleTabShown);
+        statsTabListeners.set(root, handleTabShown);
     }
 
     if (cards) {
         initCardHover(cards);
     }
+}
+
+function updateStatsViewUrl(viewId, defaultView) {
+    const url = new URL(window.location.href);
+    if (viewId === defaultView) {
+        url.searchParams.delete("stats_view");
+    } else {
+        url.searchParams.set("stats_view", viewId);
+    }
+
+    window.history.replaceState(window.history.state, "", url);
+}
+
+function isStatsTablePanelActive(table) {
+    const panel = table.closest("[data-stats-panel]");
+    return (
+        !panel ||
+        (panel.classList.contains("active") && panel.classList.contains("show"))
+    );
 }
 
 /**
@@ -195,7 +219,16 @@ function initStatsPage(root = document) {
 function initStatsDataTable(table, root = table.ownerDocument) {
     const ajaxUrl = table.dataset.ajaxUrl;
     if (!ajaxUrl) {
-        return;
+        return Promise.resolve(null);
+    }
+    const existing = statsTableInstances.get(table);
+    if (existing) {
+        existing.columns.adjust().draw(false);
+        return Promise.resolve(existing);
+    }
+    const pending = statsTableInitPromises.get(table);
+    if (pending) {
+        return pending;
     }
 
     /* Detect numeric column indices from header text */
@@ -215,8 +248,25 @@ function initStatsDataTable(table, root = table.ownerDocument) {
         }
     });
 
+    let dt = null;
     const dtOptions = {
-        ajax: { url: ajaxUrl, dataSrc: "data" },
+        ajax: {
+            url: ajaxUrl,
+            dataSrc: (response) => {
+                setTimeout(() => {
+                    if (dt && response && Array.isArray(response.data)) {
+                        applyAvailableStatsColumns(
+                            dt,
+                            table,
+                            response.data,
+                            root,
+                        );
+                    }
+                }, 0);
+
+                return Array.isArray(response?.data) ? response.data : [];
+            },
+        },
         deferRender: true,
         searching: true,
         ordering: true,
@@ -242,25 +292,78 @@ function initStatsDataTable(table, root = table.ownerDocument) {
         },
     };
 
-    ensureDataTablesLoaded()
+    const initPromise = ensureDataTablesLoaded()
         .then(() => {
+            if (!table.isConnected) {
+                return null;
+            }
             if (
                 window.$.fn.dataTable &&
                 window.$.fn.dataTable.isDataTable(table)
             ) {
-                return;
+                dt = window.$(table).DataTable();
+                statsTableInstances.set(table, dt);
+                return dt;
             }
-            const dt = window.$(table).DataTable(dtOptions);
+            dt = window.$(table).DataTable(dtOptions);
+            statsTableInstances.set(table, dt);
             setupStatsSearchBuilderUi(dt, table, root);
             /* Fix header/body alignment after each draw (scrollX + Bootstrap sort-icon padding mismatch) */
             dt.on("draw.dt", function () {
                 fixScrollXHeaderAlignment(dt);
             });
             initDragScroll(table.closest(".table-responsive"));
+            return dt;
         })
         .catch((err) => {
             console.warn("Stats DataTables init failed:", err.message);
+            return null;
         });
+    statsTableInitPromises.set(table, initPromise);
+
+    return initPromise;
+}
+
+function applyAvailableStatsColumns(dt, table, rows, root) {
+    const headers = Array.from(table.querySelectorAll("thead th"));
+    let hasAdvancedMetric = false;
+    headers.forEach((header, index) => {
+        if (header.dataset.statsMetric !== "true") {
+            return;
+        }
+        const hasValue = rows.some((row) => {
+            const value = row?.[index];
+            return (
+                value !== null &&
+                value !== "" &&
+                value !== undefined &&
+                value !== "-" &&
+                Number.isFinite(Number(value))
+            );
+        });
+        dt.column(index).visible(hasValue, false);
+        if (header.dataset.statsAdvancedMetric === "true" && hasValue) {
+            hasAdvancedMetric = true;
+        }
+    });
+
+    if (table.dataset.statsView === "advanced" && !hasAdvancedMetric) {
+        const panel = table.closest("[data-stats-panel]");
+        const tab = panel
+            ? root.querySelector(`[data-bs-target="#${panel.id}"]`)
+            : null;
+        if (tab) {
+            tab.closest(".nav-item")?.setAttribute("hidden", "hidden");
+            if (panel.classList.contains("active")) {
+                const fallbackTab = Array.from(
+                    root.querySelectorAll("[data-bs-toggle='tab']"),
+                ).find((candidate) => !candidate.closest(".nav-item")?.hidden);
+                fallbackTab?.click();
+            }
+        }
+    }
+
+    dt.columns.adjust().draw(false);
 }
 
 function setupStatsSearchBuilderUi(dt, table, root = table.ownerDocument) {
@@ -269,20 +372,22 @@ function setupStatsSearchBuilderUi(dt, table, root = table.ownerDocument) {
         return;
     }
 
-    let controls = root.querySelector("#stats-controls");
+    const suffix = table.id === "stats-results-table" ? "" : `-${table.id}`;
+    const controlsId = `stats-controls${suffix}`;
+    let controls = root.querySelector(`#${controlsId}`);
     if (!controls) {
         controls = document.createElement("div");
-        controls.id = "stats-controls";
+        controls.id = controlsId;
         controls.className =
             "d-flex align-items-center justify-content-end gap-2 mb-2";
         card.parentNode.insertBefore(controls, card);
     }
 
-    let copyBtn = root.querySelector("#stats-copy-link-btn");
+    let copyBtn = root.querySelector(`#stats-copy-link-btn${suffix}`);
     if (!copyBtn) {
         copyBtn = document.createElement("button");
         copyBtn.type = "button";
-        copyBtn.id = "stats-copy-link-btn";
+        copyBtn.id = `stats-copy-link-btn${suffix}`;
         copyBtn.className = "btn btn-sm btn-outline-secondary";
         copyBtn.title = "Copy current filters as shareable link";
         copyBtn.innerHTML =
@@ -293,11 +398,11 @@ function setupStatsSearchBuilderUi(dt, table, root = table.ownerDocument) {
         controls.appendChild(copyBtn);
     }
 
-    let filterBtn = root.querySelector("#stats-filter-btn");
+    let filterBtn = root.querySelector(`#stats-filter-btn${suffix}`);
     if (!filterBtn) {
         filterBtn = document.createElement("button");
         filterBtn.type = "button";
-        filterBtn.id = "stats-filter-btn";
+        filterBtn.id = `stats-filter-btn${suffix}`;
         filterBtn.className = "btn btn-sm btn-outline-secondary";
         filterBtn.innerHTML =
             '<span><i class="bi bi-funnel"></i> Filter</span>';
@@ -305,11 +410,11 @@ function setupStatsSearchBuilderUi(dt, table, root = table.ownerDocument) {
         controls.appendChild(filterBtn);
     }
 
-    let slot = root.querySelector("#stats-searchbuilder-slot");
+    let slot = root.querySelector(`#stats-searchbuilder-slot${suffix}`);
     if (!slot) {
         slot = document.createElement("div");
-        slot.id = "stats-searchbuilder-slot";
-        slot.className = "searchbuilder-panel d-none";
+        slot.id = `stats-searchbuilder-slot${suffix}`;
+        slot.className = "searchbuilder-panel stats-searchbuilder-slot d-none";
         card.parentNode.insertBefore(slot, card);
     } else {
         slot.classList.add("searchbuilder-panel", "d-none");
@@ -332,8 +437,7 @@ function setupStatsSearchBuilderUi(dt, table, root = table.ownerDocument) {
 
     new window.$.fn.dataTable.SearchBuilder(dt, { depthLimit: 2 });
     dt.searchBuilder.container().appendTo(window.$(slot));
-    dt.searchBuilder.rebuild();
-    // URL state restoration is now handled by the global extension
+    initializeSearchBuilderUrlState(dt);
 }
 
 /**
@@ -518,8 +622,10 @@ export {
 
 function cleanupStatsPage(root = document) {
     root = resolveRoot(root);
-    const table = root.querySelector("#stats-results-table");
-    if (table) {
+    const tables = Array.from(
+        root.querySelectorAll(".stats-results-table, #stats-results-table"),
+    );
+    tables.forEach((table) => {
         cleanupDragScroll(table.closest(".table-responsive"));
         if (hasJquery() && window.$.fn?.dataTable) {
             try {
@@ -530,17 +636,18 @@ function cleanupStatsPage(root = document) {
                 console.warn("Failed to clean up stats DataTable", err);
             }
         }
-    }
+        statsTableInstances.delete(table);
+        statsTableInitPromises.delete(table);
+    });
 
     cleanupCardHover(root.querySelector("#stats-type-cards"));
 
-    const slot = root.querySelector("#stats-searchbuilder-slot");
-    if (slot) {
-        slot.remove();
-    }
-
-    const controls = root.querySelector("#stats-controls");
-    if (controls) {
-        controls.remove();
+    root.querySelectorAll(
+        '[id^="stats-searchbuilder-slot"], [id^="stats-controls"]',
+    ).forEach((element) => element.remove());
+    const tabListener = statsTabListeners.get(root);
+    if (tabListener) {
+        root.removeEventListener("shown.bs.tab", tabListener);
+        statsTabListeners.delete(root);
     }
 }

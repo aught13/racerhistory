@@ -36,10 +36,10 @@ describe("Game view CSS", () => {
 
     test("game box score tabs use readable theme-aware button styles", () => {
         expect(css).toMatch(
-            /\.season-stats-tabs \.season-stats-tabs__nav \.nav-link,\s*\.game-box-score-tabs \.game-box-score-tabs__nav \.nav-link,\s*\.person-game-log-tabs \.person-game-log-tabs__nav \.nav-link\s*\{[^}]*color:\s*var\(--rh-muted\)/i,
+            /\.season-stats-tabs \.season-stats-tabs__nav \.nav-link,\s*\.game-box-score-tabs \.game-box-score-tabs__nav \.nav-link,\s*\.person-game-log-tabs \.person-game-log-tabs__nav \.nav-link,\s*\.stats-report \.stats-report__nav \.nav-link\s*\{[^}]*color:\s*var\(--rh-muted\)/i,
         );
         expect(css).toMatch(
-            /\.season-stats-tabs \.season-stats-tabs__nav \.nav-link\.active,\s*\.game-box-score-tabs \.game-box-score-tabs__nav \.nav-link\.active,\s*\.person-game-log-tabs \.person-game-log-tabs__nav \.nav-link\.active\s*\{[^}]*color:\s*var\(--rh-text\)[^}]*background-color:\s*var\(--rh-surface\)/i,
+            /\.season-stats-tabs \.season-stats-tabs__nav \.nav-link\.active,\s*\.game-box-score-tabs \.game-box-score-tabs__nav \.nav-link\.active,\s*\.person-game-log-tabs \.person-game-log-tabs__nav \.nav-link\.active,\s*\.stats-report \.stats-report__nav \.nav-link\.active\s*\{[^}]*color:\s*var\(--rh-text\)[^}]*background-color:\s*var\(--rh-surface\)/i,
         );
     });
 
