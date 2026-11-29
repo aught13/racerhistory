@@ -7,6 +7,15 @@ and this project adheres (at the moment) to semantic versioning *starting with p
 
 ## [Unreleased]
 
+### Added
+
+- Public sport/team scope URLs use globally unique base team names; numeric team IDs remain supported for existing links.
+- Basketball box-score previews support automatic source-team matching with a manual override, and require an applied mapping before saving when teams cannot be matched.
+
+### Changed
+
+- Completed-game social previews now include both team scores; games without both scores show the matchup and date instead.
+
 ## [4.1.3] - 2026-11-15
 
 ### Added

@@ -55,7 +55,7 @@ use Cake\Routing\Router;
 class StatsController extends AppController
 {
     /**
-     * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null}|null
+     * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null}|null
      */
     private ?array $resolvedPublicScope = null;
 
@@ -169,7 +169,8 @@ class StatsController extends AppController
                 'action' => 'index',
                 '?' => [
                     'sport' => $scope['sportKey'] ?? 'all',
-                    'team' => $scope['teamId'] === null ? 'all' : (string)$scope['teamId'],
+                    'team' => $scope['teamName']
+                        ?? ($scope['teamId'] === null ? 'all' : (string)$scope['teamId']),
                 ],
             ]));
         }
@@ -287,7 +288,7 @@ class StatsController extends AppController
     /**
      * Resolve the validated public sport/team scope once per request.
      *
-     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null}
+     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null}
      */
     private function getResolvedPublicScope(): array
     {

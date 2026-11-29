@@ -173,7 +173,7 @@ class SeasonsController extends AppController
     }
 
     /**
-     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null}
+     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null}
      */
     private function resolvePublicScope(): array
     {
@@ -208,7 +208,8 @@ class SeasonsController extends AppController
             $scope = $derivedScope;
             $query = $this->request->getQueryParams();
             $query['sport'] = $scope['sportKey'] ?? 'all';
-            $query['team'] = $scope['teamId'] === null ? 'all' : (string)$scope['teamId'];
+            $query['team'] = $scope['teamName']
+                ?? ($scope['teamId'] === null ? 'all' : (string)$scope['teamId']);
             $this->setRequest($this->request->withQueryParams($query));
         }
 

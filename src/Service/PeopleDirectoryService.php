@@ -100,12 +100,18 @@ class PeopleDirectoryService
             ->all()
             ->toArray();
         $rows = $this->buildPeopleRows($people, $sportKey, $teamId);
+        $teamOptions = $teamId === null
+            ? []
+            : $this->publicSportScopeService->getTeamOptions($sportKey);
+        $scopeTeamName = $teamId === null
+            ? null
+            : ($teamOptions[$teamId]['teamName'] ?? null);
 
         return [
             'draw' => $draw,
             'recordsTotal' => $total,
             'recordsFiltered' => $filtered,
-            'data' => $this->formatPeopleRowsForDataTables($rows, $sportKey, $teamId),
+            'data' => $this->formatPeopleRowsForDataTables($rows, $sportKey, $scopeTeamName),
         ];
     }
 
@@ -122,7 +128,7 @@ class PeopleDirectoryService
 
     /**
      * @param int $personId The person ID.
-     * @param array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null} $scope
+     * @param array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null} $scope
      * @param bool $showAllHistory Whether to include history outside the selected scope.
      * @return array<string,mixed>|null
      */
@@ -247,7 +253,7 @@ class PeopleDirectoryService
     /**
      * @param \App\Model\Entity\Person $person The person whose log is requested.
      * @param int $teamSeasonId The team season ID.
-     * @param array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null} $scope
+     * @param array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null} $scope
      * @return array<string,mixed>|null
      */
     public function gameLogViewData(Person $person, int $teamSeasonId, array $scope): ?array
@@ -339,7 +345,11 @@ class PeopleDirectoryService
      * @param array<int,\App\Model\Entity\Person> $people
      * @param string|null $sportKey The selected sport key.
      * @param int|null $teamId The selected team ID.
-     * @return array<int,array{person:\App\Model\Entity\Person,teams:array<int,string>,years:array<int,array{id:int,label:string,start:int,sportKey:string,teamId:int}>}>
+     * @return array<int,array{
+     *     person:\App\Model\Entity\Person,
+     *     teams:array<int,string>,
+     *     years:array<int,array{id:int,label:string,start:int,sportKey:string,teamId:int,teamName:string}>
+     * }>
      */
     private function buildPeopleRows(array $people, ?string $sportKey, ?int $teamId): array
     {
@@ -402,6 +412,7 @@ class PeopleDirectoryService
                         'start' => (int)($season->start ?? 0),
                         'sportKey' => $this->teamSportContextService->resolveSportKeyFromTeam($team) ?? '',
                         'teamId' => (int)($team->id ?? 0),
+                        'teamName' => (string)($team->team_name ?? ''),
                     ];
                 }
             }
@@ -425,15 +436,15 @@ class PeopleDirectoryService
     }
 
     /**
-     * @param array<int,array{person:\App\Model\Entity\Person,teams:array<int,string>,years:array<int,array{id:int,label:string,start:int,sportKey:string,teamId:int}>}> $peopleRows
+     * @param array<int,array{person:\App\Model\Entity\Person,teams:array<int,string>,years:array<int,array{id:int,label:string,start:int,sportKey:string,teamId:int,teamName:string}>}> $peopleRows
      * @param string|null $sportKey The selected sport key.
-     * @param int|null $teamId The selected team ID.
+     * @param string|null $teamName The selected team's base name.
      * @return array<int,array<int,string>>
      */
     private function formatPeopleRowsForDataTables(
         array $peopleRows,
         ?string $sportKey,
-        ?int $teamId,
+        ?string $teamName,
     ): array {
         $data = [];
         foreach ($peopleRows as $row) {
@@ -455,7 +466,7 @@ class PeopleDirectoryService
                 'controller' => 'People',
                 'action' => 'view',
                 $person->id,
-                '?' => $this->publicScopeQuery($sportKey, $teamId),
+                '?' => $this->publicScopeQuery($sportKey, $teamName),
             ]);
             $nameHtml = '<a href="' . $this->escape($personUrl) . '" class="fw-semibold text-decoration-none">'
                 . $this->escape($name) . '</a>';
@@ -476,7 +487,7 @@ class PeopleDirectoryService
                         $year['id'],
                         '?' => [
                             'sport' => $year['sportKey'],
-                            'team' => (string)$year['teamId'],
+                            'team' => $year['teamName'],
                         ],
                     ]);
                     $yearLinks[] = '<a href="' . $this->escape($seasonUrl) . '">'
@@ -552,14 +563,14 @@ class PeopleDirectoryService
 
     /**
      * @param string|null $sportKey The selected sport key.
-     * @param int|null $teamId The selected team ID.
+     * @param string|null $teamName The selected team's base name.
      * @return array{sport:string,team:string}
      */
-    private function publicScopeQuery(?string $sportKey, ?int $teamId): array
+    private function publicScopeQuery(?string $sportKey, ?string $teamName): array
     {
         return [
             'sport' => $sportKey ?? 'all',
-            'team' => $teamId === null ? 'all' : (string)$teamId,
+            'team' => $teamName ?? 'all',
         ];
     }
 

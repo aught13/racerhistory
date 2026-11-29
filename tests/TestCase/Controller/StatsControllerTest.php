@@ -220,7 +220,7 @@ class StatsControllerTest extends TestCase
         $this->assertResponseContains('New York Giants');
         $this->assertResponseContains('rh-public-scope-current');
         $this->assertResponseNotContains('>All teams</button>');
-        $this->assertResponseContains('href="/stats?sport=football&amp;team=3"');
+        $this->assertResponseContains('href="/stats?sport=football&amp;team=New%20York%20Giants"');
         $this->assertResponseNotContains('rh-nav-item--menu rh-nav-item--stats');
         $this->assertResponseContains('No stats are available for the selected sport or team');
     }
@@ -266,8 +266,8 @@ class StatsControllerTest extends TestCase
         $this->assertResponseContains('Basketball');
         $this->assertResponseContains('All teams');
         $this->assertResponseContains('Basketball teams');
-        $this->assertResponseContains('sport=basketball&amp;team=1');
-        $this->assertResponseContains('sport=basketball&amp;team=2');
+        $this->assertResponseContains('sport=basketball&amp;team=Los%20Angeles%20Lakers');
+        $this->assertResponseContains('sport=basketball&amp;team=Boston%20Celtics');
         $this->assertResponseNotContains('data-bs-theme="dark"');
         $this->assertResponseNotContains('>Apply</button>');
     }

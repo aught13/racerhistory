@@ -61,6 +61,26 @@ class TeamsTableTest extends TestCase
     }
 
     /**
+     * Enforce base team-name uniqueness across sports.
+     *
+     * @return void
+     */
+    public function testTeamNameMustBeUnique(): void
+    {
+        $team = $this->Teams->newEntity([
+            'sport_key' => 'football',
+            'team_name' => 'Los Angeles Lakers',
+            'abbr' => 'NEW',
+            'team_nickname' => 'New Team',
+            'team_scorebug' => 'NEW',
+            'gender' => 'M',
+        ]);
+
+        $this->assertFalse($this->Teams->save($team));
+        $this->assertArrayHasKey('team_name', $team->getErrors());
+    }
+
+    /**
      * Validates that required fields produce validation errors when missing.
      *
      * @return void
