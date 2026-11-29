@@ -12,7 +12,7 @@ $ajaxUrl = $this->PublicScope->url([
     'action' => 'all',
     '?' => ['format' => 'json'],
 ]);
-$publicScope = $publicScope ?? ['sportKey' => null, 'teamId' => null];
+$publicScope = $publicScope ?? ['sportKey' => null, 'teamId' => null, 'teamName' => null];
 $showTeamSelectionPrompt = ($publicScope['teamId'] ?? null) === null;
 ?>
 <div class="container py-4" data-controller="games-search">

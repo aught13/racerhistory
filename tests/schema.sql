@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS teams (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   sport_id INTEGER NOT NULL,
   sport_key VARCHAR(64) NULL,
-  team_name VARCHAR(100) NOT NULL,
+  team_name VARCHAR(100) NOT NULL UNIQUE,
   team_description TEXT NULL,
   abbr VARCHAR(10) NULL,
   team_nickname VARCHAR(30) NOT NULL DEFAULT '',

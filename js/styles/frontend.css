@@ -2591,6 +2591,39 @@ select.dtsb-dropDown option[disabled] {
   color: var(--rh-muted) !important;
 }
 /* Season Photos Gallery */
+.rh-stat-glossary-popover {
+  --bs-popover-max-width: min(42rem, calc(100vw - 2rem));
+  --bs-popover-bg: var(--rh-surface);
+  --bs-popover-border-color: var(--rh-border);
+  --bs-popover-header-bg: var(--rh-surface);
+  --bs-popover-header-color: var(--rh-text);
+  --bs-popover-body-color: var(--rh-text);
+}
+
+.rh-stat-glossary-popover .popover-body {
+  max-height: min(70vh, 38rem);
+  overflow-y: auto;
+}
+
+.rh-stat-glossary-popover .stats-glossary-content {
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.rh-stat-glossary-popover .stats-glossary-content h6 {
+  color: var(--rh-text);
+  font-weight: 700;
+  margin-top: 1rem;
+}
+
+.rh-stat-glossary-popover .stats-glossary-content code {
+  background: var(--rh-bg);
+  border-radius: 0.2rem;
+  color: var(--rh-text);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .season-photos-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
@@ -3581,7 +3614,8 @@ table.dataTable thead th {
 
 .season-stats-tabs__nav,
 .game-box-score-tabs__nav,
-.person-game-log-tabs__nav {
+.person-game-log-tabs__nav,
+.stats-report__nav {
   gap: 0.25rem;
   border-bottom-color: var(--rh-border);
 
@@ -3593,10 +3627,14 @@ table.dataTable thead th {
 
 .season-stats-tabs .season-stats-tabs__nav .nav-link,
 .game-box-score-tabs .game-box-score-tabs__nav .nav-link,
-.person-game-log-tabs .person-game-log-tabs__nav .nav-link {
+.person-game-log-tabs .person-game-log-tabs__nav .nav-link,
+.stats-report .stats-report__nav .nav-link {
   color: var(--rh-muted);
   border-color: transparent;
   opacity: 1;
+  padding-inline: 1rem;
+  border-radius: 0.375rem 0.375rem 0 0;
+  transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .season-stats-tabs .season-stats-tabs__nav .nav-link:hover,
@@ -3604,7 +3642,9 @@ table.dataTable thead th {
 .game-box-score-tabs .game-box-score-tabs__nav .nav-link:hover,
 .game-box-score-tabs .game-box-score-tabs__nav .nav-link:focus-visible,
 .person-game-log-tabs .person-game-log-tabs__nav .nav-link:hover,
-.person-game-log-tabs .person-game-log-tabs__nav .nav-link:focus-visible {
+.person-game-log-tabs .person-game-log-tabs__nav .nav-link:focus-visible,
+.stats-report .stats-report__nav .nav-link:hover,
+.stats-report .stats-report__nav .nav-link:focus-visible {
   color: var(--rh-link);
   background-color: rgba(127, 127, 127, 0.12);
   border-color: var(--rh-border) var(--rh-border) transparent;
@@ -3612,7 +3652,8 @@ table.dataTable thead th {
 
 .season-stats-tabs .season-stats-tabs__nav .nav-link.active,
 .game-box-score-tabs .game-box-score-tabs__nav .nav-link.active,
-.person-game-log-tabs .person-game-log-tabs__nav .nav-link.active {
+.person-game-log-tabs .person-game-log-tabs__nav .nav-link.active,
+.stats-report .stats-report__nav .nav-link.active {
   color: var(--rh-text);
   background-color: var(--rh-surface);
   border-color: var(--rh-border) var(--rh-border) var(--rh-surface);
@@ -3622,7 +3663,8 @@ table.dataTable thead th {
 
 .season-stats-tabs .season-stats-tabs__nav .nav-link:focus-visible,
 .game-box-score-tabs .game-box-score-tabs__nav .nav-link:focus-visible,
-.person-game-log-tabs .person-game-log-tabs__nav .nav-link:focus-visible {
+.person-game-log-tabs .person-game-log-tabs__nav .nav-link:focus-visible,
+.stats-report .stats-report__nav .nav-link:focus-visible {
   outline: 2px solid var(--rh-link);
   outline-offset: 2px;
 }

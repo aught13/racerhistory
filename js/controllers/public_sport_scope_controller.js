@@ -5,7 +5,7 @@ export default class extends Controller {
 
     static values = {
         sportKey: String,
-        teamId: String,
+        teamName: String,
     };
 
     connect() {
@@ -25,7 +25,7 @@ export default class extends Controller {
             : this.sportKeyValue || "all";
         const team = this.hasTeamTarget
             ? this.teamTarget.value
-            : this.teamIdValue || "all";
+            : this.teamNameValue || "all";
 
         if (
             url.searchParams.get("sport") !== sport ||
@@ -65,7 +65,7 @@ export default class extends Controller {
             : this.sportKeyValue || "all";
         const team = this.hasTeamTarget
             ? this.teamTarget.value
-            : this.teamIdValue || "all";
+            : this.teamNameValue || "all";
 
         root.querySelectorAll("a[href]").forEach((link) => {
             if (link.dataset.preservePublicScope === "false") {

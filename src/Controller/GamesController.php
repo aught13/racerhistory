@@ -86,9 +86,15 @@ class GamesController extends AppController
     private OpponentService $opponentService;
 
     /**
-     * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null}
+     * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null}
      */
-    private array $publicScope = ['valid' => true, 'error' => null, 'sportKey' => null, 'teamId' => null];
+    private array $publicScope = [
+        'valid' => true,
+        'error' => null,
+        'sportKey' => null,
+        'teamId' => null,
+        'teamName' => null,
+    ];
 
     /**
      * Create the controller with its game and view services.
@@ -231,7 +237,8 @@ class GamesController extends AppController
     {
         return [
             'sport' => $this->publicScope['sportKey'] ?? 'all',
-            'team' => $this->publicScope['teamId'] === null ? 'all' : (string)$this->publicScope['teamId'],
+            'team' => $this->publicScope['teamName']
+                ?? ($this->publicScope['teamId'] === null ? 'all' : (string)$this->publicScope['teamId']),
         ];
     }
 

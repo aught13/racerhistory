@@ -9,6 +9,7 @@ use Cake\ORM\TableRegistry;
 use Cake\TestSuite\IntegrationTestTrait;
 use Cake\TestSuite\TestCase;
 use DOMDocument;
+use DOMElement;
 use DOMXPath;
 
 /**
@@ -76,9 +77,9 @@ class SeasonsControllerTest extends TestCase
         $this->get('/blog?sport=football&team=3');
 
         $this->assertResponseOk();
-        $this->assertResponseContains('href="/seasons?sport=football&amp;team=3"');
-        $this->assertResponseContains('href="/?sport=football&amp;team=3"');
-        $this->assertResponseContains('href="/privacy?sport=football&amp;team=3"');
+        $this->assertResponseContains('href="/seasons?sport=football&amp;team=New%20York%20Giants"');
+        $this->assertResponseContains('href="/?sport=football&amp;team=New%20York%20Giants"');
+        $this->assertResponseContains('href="/privacy?sport=football&amp;team=New%20York%20Giants"');
         $this->assertResponseContains('rh-public-scope-bar');
     }
 
@@ -118,6 +119,26 @@ class SeasonsControllerTest extends TestCase
     }
 
     /**
+     * Team selector links use the unique base team name in the query.
+     *
+     * @return void
+     */
+    public function testScopeBarEncodesBaseTeamNameInTeamLinks(): void
+    {
+        $this->fetchTable('Teams')->updateAll(
+            ['team_name' => "Women's Basketball"],
+            ['id' => 2],
+        );
+
+        $this->get('/seasons?sport=basketball&team=all');
+
+        $this->assertResponseOk();
+        $this->assertResponseContains(
+            'href="/seasons?sport=basketball&amp;team=Women%27s%20Basketball"',
+        );
+    }
+
+    /**
      * Tests index displays team seasons.
      */
     public function testIndexDisplaysTeamSeasons(): void
@@ -130,7 +151,7 @@ class SeasonsControllerTest extends TestCase
         $this->assertIsArray($teamSeasons);
         $recordSummaries = $this->viewVariable('recordSummaries');
         $this->assertIsArray($recordSummaries);
-        $this->assertResponseContains('/seasons/1?sport=basketball&amp;team=1');
+        $this->assertResponseContains('/seasons/1?sport=basketball&amp;team=Los+Angeles+Lakers');
     }
 
     /**
@@ -164,6 +185,7 @@ class SeasonsControllerTest extends TestCase
         $scope = $this->viewVariable('publicScope');
         $this->assertSame('football', $scope['sportKey']);
         $this->assertSame(3, $scope['teamId']);
+        $this->assertSame('New York Giants', $scope['teamName']);
     }
 
     /**
@@ -209,6 +231,21 @@ class SeasonsControllerTest extends TestCase
         $scope = $this->viewVariable('publicScope');
         $this->assertSame('basketball', $scope['sportKey']);
         $this->assertSame(1, $scope['teamId']);
+        $this->assertSame('Los Angeles Lakers', $scope['teamName']);
+        $dom = new DOMDocument();
+        libxml_use_internal_errors(true);
+        $dom->loadHTML((string)$this->_response->getBody());
+        libxml_clear_errors();
+        $xpath = new DOMXPath($dom);
+        $breadcrumbLink = $xpath->query('//nav[@aria-label="breadcrumb"]//a')->item(0);
+        $this->assertInstanceOf(DOMElement::class, $breadcrumbLink);
+        $breadcrumbQuery = [];
+        parse_str(
+            (string)parse_url($breadcrumbLink->getAttribute('href'), PHP_URL_QUERY),
+            $breadcrumbQuery,
+        );
+        $this->assertSame('basketball', $breadcrumbQuery['sport'] ?? null);
+        $this->assertSame('Los Angeles Lakers', $breadcrumbQuery['team'] ?? null);
         $this->assertResponseContains('Game Log');
         $this->assertResponseContains('data-controller="season-view"');
         $this->assertResponseContains('<meta property="og:image" content="/img/storage/');
@@ -237,6 +274,7 @@ class SeasonsControllerTest extends TestCase
         $this->assertResponseContains('data-season-advanced-table');
         $this->assertResponseContains('Basic Box Score Stats');
         $this->assertResponseContains('Advanced Box Score Stats');
+        $this->assertResponseContains('Basketball Advanced Stats Glossary');
         $this->assertResponseNotContains('marks the highest value');
         $this->assertResponseContains('Per Game');
         $this->assertResponseNotContains('GS = games started.');

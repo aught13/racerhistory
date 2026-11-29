@@ -184,6 +184,12 @@ class GamesControllerTest extends TestCase
         $this->assertResponseContains('<p class="text-muted mb-2">Belmont</p>');
         $this->assertResponseContains('<th scope="row" class="text-nowrap">Lakers</th>');
         $this->assertResponseContains('<th scope="row" class="text-nowrap">Belmont</th>');
+        $this->assertResponseContains(
+            'property="og:description" content="Lakers 75, Belmont 68 at Jan 15, 2025 on RacerHistory."',
+        );
+        $this->assertResponseContains(
+            'name="twitter:description" content="Lakers 75, Belmont 68 at Jan 15, 2025 on RacerHistory."',
+        );
         $this->assertResponseContains(h("Men's Los Angeles Lakers"));
         $this->assertResponseContains('property="og:image"');
         $this->assertTrue(
@@ -239,6 +245,11 @@ class GamesControllerTest extends TestCase
 
         $this->get('/games/' . $pendingGame->id . '?sport=basketball&team=1');
         $this->assertResponseOk();
+        $this->assertResponseContains(
+            'property="og:description" content="Lakers vs Belmont at '
+            . $futureGameDate->format('M j, Y')
+            . ' on RacerHistory."',
+        );
         $this->assertResponseContains(
             'Back to ' . $seasonStart . '-' . substr((string)($seasonStart + 1), -2) . ' Season',
         );
@@ -407,6 +418,7 @@ class GamesControllerTest extends TestCase
         $this->assertResponseContains('Player Stats');
         $this->assertResponseContains('Basic Box Score Stats');
         $this->assertResponseContains('Advanced Box Score Stats');
+        $this->assertResponseContains('Basketball Advanced Stats Glossary');
         $this->assertResponseNotContains('marks the highest value');
         $this->assertResponseNotContains('* = game starter.');
         $this->assertResponseNotContains('GS = games started.');

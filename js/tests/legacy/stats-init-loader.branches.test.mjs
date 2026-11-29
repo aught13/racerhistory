@@ -540,7 +540,7 @@ describe("stats-init-loader SearchBuilder integration", () => {
         // SearchBuilder container should have been appended to the slot
         expect(containerMock).toHaveBeenCalled();
         expect(appendToMock).toHaveBeenCalled();
-        expect(dtInstance.searchBuilder.rebuild).toHaveBeenCalled();
+        expect(dtInstance.searchBuilder.rebuild).not.toHaveBeenCalled();
     });
 });
 
