@@ -153,7 +153,10 @@ class StatsViewServiceTest extends TestCase
         $game = (object)[
             'id' => 10,
             'game_date' => '2025-01-01',
-            'team_season' => (object)['team' => (object)['abbr' => 'ABC'], 'id' => 2],
+            'team_season' => (object)[
+                'team' => (object)['abbr' => 'ABC', 'team_name' => 'Test Team'],
+                'id' => 2,
+            ],
             'opponent' => new Opponent([
                 'opponent_name' => 'Opponent University',
                 'opponent_short' => 'Opponent U',
@@ -163,10 +166,69 @@ class StatsViewServiceTest extends TestCase
 
         $rowsTeam = $viewService->teamGameRows([['stat' => (object)[], 'game' => $game]], 1, 'team-game');
         $this->assertIsArray($rowsTeam);
-        $this->assertStringContainsString('ABC Vs Opponent U Rivals', $rowsTeam[0][0]);
+        $this->assertSame('Test Team', $rowsTeam[0][0]);
+        $this->assertStringContainsString('ABC Vs Opponent U Rivals', $rowsTeam[0][1]);
 
         $rowsOpp = $viewService->teamGameRows([['stat' => (object)[], 'game' => $game]], 1, 'opponent-team-game');
         $this->assertIsArray($rowsOpp);
-        $this->assertStringContainsString('Opponent U Rivals Vs ABC', $rowsOpp[0][0]);
+        $this->assertSame('Test Team', $rowsOpp[0][0]);
+        $this->assertStringContainsString('Opponent U Rivals Vs ABC', $rowsOpp[0][1]);
+    }
+
+    /**
+     * Per-game and advanced views preserve scope-aware identity columns and rates.
+     *
+     * @return void
+     */
+    public function testPlayerSeasonRowsBuildPerGameAndAdvancedViews(): void
+    {
+        $statsService = new class extends StatsService {
+            /**
+             * Create a test stub without service dependencies.
+             */
+            public function __construct()
+            {
+            }
+
+            /**
+             * @param int $sportId Sport ID.
+             * @param object $stat Player season stat.
+             * @return array<int,int>
+             */
+            public function getPlayerSeasonStatCells(int $sportId, object $stat): array
+            {
+                return [10, 8, 250, 45, 90, 12, 30, 18, 24, 15, 35, 50, 22, 10, 5, 12, 18, 120];
+            }
+        };
+        $viewService = new StatsViewService($statsService);
+        $stat = (object)[
+            'GP' => 10,
+            'GS' => 8,
+            'MIN' => 250,
+            'advanced_stats' => [
+                'PPG' => 12,
+                '2PM' => 33,
+                '2PA' => 60,
+                'FG%' => 0.5,
+                'eFG%' => 0.555,
+            ],
+        ];
+        $results = [[
+            'stat' => $stat,
+            'person' => (object)['id' => 5, 'display' => 'Jane Player'],
+            'teamSeason' => (object)[
+                'team' => (object)['team_name' => "Women's Basketball"],
+                'season' => (object)['start' => '2025', 'end' => '2026'],
+            ],
+        ]];
+
+        $perGameRows = $viewService->playerSeasonRows($results, 1, 'per_game', false);
+        self::assertSame('Jane Player', strip_tags((string)$perGameRows[0][0]));
+        self::assertSame('2025-2026', $perGameRows[0][1]);
+        self::assertSame([10, 0.8, 25.0, 4.5, 9.0], array_slice($perGameRows[0], 2, 5));
+
+        $advancedRows = $viewService->playerSeasonRows($results, 1, 'advanced', false);
+        self::assertSame([10.0, 8.0, 250.0, 12.0], array_slice($advancedRows[0], 2, 4));
+        self::assertSame(55.5, $advancedRows[0][14]);
     }
 }

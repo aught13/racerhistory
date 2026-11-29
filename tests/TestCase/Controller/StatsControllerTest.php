@@ -307,6 +307,55 @@ class StatsControllerTest extends TestCase
     }
 
     /**
+     * Report headings and Team columns follow the selected public scope.
+     *
+     * @return void
+     */
+    public function testReportTitleAndTeamColumnFollowScope(): void
+    {
+        $this->get('/stats/player-season?sport=basketball&team=all');
+
+        $this->assertResponseOk();
+        $this->assertResponseContains('Basketball Player Season Stats</h1>');
+        $this->assertResponseContains('<th>Team</th>');
+        $this->assertResponseContains('Per Game');
+        $this->assertResponseContains('Advanced');
+
+        $this->get('/stats/player-season?sport=basketball&team=Los%20Angeles%20Lakers');
+
+        $this->assertResponseOk();
+        $this->assertResponseContains('Basketball Player Season Stats - Los Angeles Lakers</h1>');
+        $this->assertResponseNotContains('<th>Team</th>');
+    }
+
+    /**
+     * All requested basketball report routes share the tabbed report renderer.
+     *
+     * @return void
+     */
+    public function testBasketballReportRoutesRenderPerGameAndAdvancedViews(): void
+    {
+        foreach (
+            [
+            '/stats/player-season',
+            '/stats/player-career',
+            '/stats/team-season',
+            '/stats/team-season-opponent',
+            '/stats/team-game',
+            '/stats/opponent-team-game',
+            '/stats/player-game',
+            '/stats/opponent-player-game',
+            ] as $route
+        ) {
+            $this->get($route . '?sport=basketball&team=all');
+
+            $this->assertResponseOk();
+            $this->assertResponseContains('data-stats-view="per_game"');
+            $this->assertResponseContains('data-stats-view="advanced"');
+        }
+    }
+
+    /**
      * Tests player season json response.
      */
     public function testPlayerSeasonJsonResponse(): void
@@ -371,6 +420,36 @@ class StatsControllerTest extends TestCase
     }
 
     /**
+     * Advanced player-game views return calculated metrics in their ordered cells.
+     *
+     * @return void
+     */
+    public function testPlayerGameAdvancedJsonIncludesPercentages(): void
+    {
+        $this->get(
+            '/stats/player-game?sport=basketball&team=Los%20Angeles%20Lakers&stats_view=advanced&format=json',
+        );
+
+        $this->assertResponseOk();
+        $json = json_decode((string)$this->_response->getBody(), true);
+        $this->assertNotEmpty($json['data']);
+        $this->assertEqualsWithDelta(60.0, $json['data'][0][15], 0.001);
+    }
+
+    /**
+     * Reject unknown DataTables view selectors instead of silently changing report shape.
+     *
+     * @return void
+     */
+    public function testInvalidStatsViewIsRejected(): void
+    {
+        $this->get('/stats/team-game?sport=basketball&stats_view=unsupported&format=json');
+
+        $this->assertResponseCode(400);
+        $this->assertResponseContains('Invalid statistics view.');
+    }
+
+    /**
      * Stats DataTables URLs preserve the global team selection.
      *
      * @return void
@@ -380,7 +459,7 @@ class StatsControllerTest extends TestCase
         $this->get('/stats/player-season?sport=basketball&team=2');
 
         $this->assertResponseOk();
-        $this->assertResponseContains('team=2');
+        $this->assertResponseContains('team=Boston%20Celtics');
     }
 
     /**
@@ -550,7 +629,7 @@ class StatsControllerTest extends TestCase
         $this->assertIsArray($json);
         $this->assertArrayHasKey('data', $json);
         $this->assertNotEmpty($json['data']);
-        $this->assertSame(78, $json['data'][0][16]);
+        $this->assertSame(78, $json['data'][0][17]);
     }
 
     /**
@@ -599,7 +678,7 @@ class StatsControllerTest extends TestCase
         $this->assertIsArray($json);
         $this->assertArrayHasKey('data', $json);
         $this->assertNotEmpty($json['data']);
-        $this->assertSame(70, $json['data'][0][16]);
+        $this->assertSame(70, $json['data'][0][17]);
     }
 
     /**
@@ -852,8 +931,10 @@ class StatsControllerTest extends TestCase
         $this->get('/stats/player-season');
         $this->assertResponseOk();
         $this->assertResponseContains('/dist/assets/main-');
-        $this->assertResponseContains('#stats-table-wrap,#games-table-wrap{cursor:grab}');
-        $this->assertResponseContains('#stats-searchbuilder-slot,#games-searchbuilder-slot{margin-bottom:1rem}');
+        $this->assertResponseContains('#stats-table-wrap,.stats-table-wrap,#games-table-wrap{cursor:grab}');
+        $this->assertResponseContains(
+            '#stats-searchbuilder-slot,.stats-searchbuilder-slot,#games-searchbuilder-slot{margin-bottom:1rem}',
+        );
     }
 
     /**
@@ -864,6 +945,6 @@ class StatsControllerTest extends TestCase
         $this->get('/stats/team-season');
         $this->assertResponseOk();
         $this->assertResponseContains('/dist/assets/main-');
-        $this->assertResponseContains('#stats-results-table,#games-results-table,.dataTables_scrollHeadInner table');
+        $this->assertResponseContains('#stats-results-table,.stats-results-table,#games-results-table');
     }
 }

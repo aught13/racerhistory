@@ -9,12 +9,14 @@ and this project adheres (at the moment) to semantic versioning *starting with p
 
 ### Added
 
+- Basketball Stats reports now include scope-aware titles and Team columns, plus Totals, Per Game, and availability-filtered Advanced views for season, career, and game stats.
 - Public sport/team scope URLs use globally unique base team names; numeric team IDs remain supported for existing links.
 - Basketball box-score previews support automatic source-team matching with a manual override, and require an applied mapping before saving when teams cannot be matched.
 
 ### Changed
 
 - Completed-game social previews now include both team scores; games without both scores show the matchup and date instead.
+- Stats report tabs use consistent theme-aware colors and active/focus states in light and dark modes.
 
 ## [4.1.3] - 2026-11-15
 

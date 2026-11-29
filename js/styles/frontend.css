@@ -3581,7 +3581,8 @@ table.dataTable thead th {
 
 .season-stats-tabs__nav,
 .game-box-score-tabs__nav,
-.person-game-log-tabs__nav {
+.person-game-log-tabs__nav,
+.stats-report__nav {
   gap: 0.25rem;
   border-bottom-color: var(--rh-border);
 
@@ -3593,10 +3594,14 @@ table.dataTable thead th {
 
 .season-stats-tabs .season-stats-tabs__nav .nav-link,
 .game-box-score-tabs .game-box-score-tabs__nav .nav-link,
-.person-game-log-tabs .person-game-log-tabs__nav .nav-link {
+.person-game-log-tabs .person-game-log-tabs__nav .nav-link,
+.stats-report .stats-report__nav .nav-link {
   color: var(--rh-muted);
   border-color: transparent;
   opacity: 1;
+  padding-inline: 1rem;
+  border-radius: 0.375rem 0.375rem 0 0;
+  transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .season-stats-tabs .season-stats-tabs__nav .nav-link:hover,
@@ -3604,7 +3609,9 @@ table.dataTable thead th {
 .game-box-score-tabs .game-box-score-tabs__nav .nav-link:hover,
 .game-box-score-tabs .game-box-score-tabs__nav .nav-link:focus-visible,
 .person-game-log-tabs .person-game-log-tabs__nav .nav-link:hover,
-.person-game-log-tabs .person-game-log-tabs__nav .nav-link:focus-visible {
+.person-game-log-tabs .person-game-log-tabs__nav .nav-link:focus-visible,
+.stats-report .stats-report__nav .nav-link:hover,
+.stats-report .stats-report__nav .nav-link:focus-visible {
   color: var(--rh-link);
   background-color: rgba(127, 127, 127, 0.12);
   border-color: var(--rh-border) var(--rh-border) transparent;
@@ -3612,7 +3619,8 @@ table.dataTable thead th {
 
 .season-stats-tabs .season-stats-tabs__nav .nav-link.active,
 .game-box-score-tabs .game-box-score-tabs__nav .nav-link.active,
-.person-game-log-tabs .person-game-log-tabs__nav .nav-link.active {
+.person-game-log-tabs .person-game-log-tabs__nav .nav-link.active,
+.stats-report .stats-report__nav .nav-link.active {
   color: var(--rh-text);
   background-color: var(--rh-surface);
   border-color: var(--rh-border) var(--rh-border) var(--rh-surface);
@@ -3622,7 +3630,8 @@ table.dataTable thead th {
 
 .season-stats-tabs .season-stats-tabs__nav .nav-link:focus-visible,
 .game-box-score-tabs .game-box-score-tabs__nav .nav-link:focus-visible,
-.person-game-log-tabs .person-game-log-tabs__nav .nav-link:focus-visible {
+.person-game-log-tabs .person-game-log-tabs__nav .nav-link:focus-visible,
+.stats-report .stats-report__nav .nav-link:focus-visible {
   outline: 2px solid var(--rh-link);
   outline-offset: 2px;
 }
