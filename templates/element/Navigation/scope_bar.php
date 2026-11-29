@@ -5,20 +5,21 @@ declare(strict_types=1);
  * Public sport/team scope sub-navigation.
  *
  * @var \App\View\AppView $this
- * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null} $publicScope
+ * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null} $publicScope
  * @var array<string,string> $publicSportOptions
- * @var array<int,array{label:string,sportKey:string}> $publicTeamOptions
+ * @var array<int,array{label:string,sportKey:string,teamName:string}> $publicTeamOptions
  * @var bool $showPublicSportSelector
  * @var bool $showPublicTeamSelector
  * @var bool $isStatsController
  * @var string|null $publicScopeTeamLabel
  * @var string|null $publicScopeSportLabel
  */
-$publicScope = $publicScope ?? ['sportKey' => null, 'teamId' => null];
+$publicScope = $publicScope ?? ['sportKey' => null, 'teamId' => null, 'teamName' => null];
 $publicSportOptions = $publicSportOptions ?? [];
 $publicTeamOptions = $publicTeamOptions ?? [];
 $scopeSport = $publicScope['sportKey'] ?? 'all';
-$scopeTeam = $publicScope['teamId'] === null ? 'all' : (string)$publicScope['teamId'];
+$scopeTeamId = $publicScope['teamId'];
+$scopeTeam = $publicScope['teamName'] ?? ($scopeTeamId === null ? 'all' : (string)$scopeTeamId);
 $publicScopeTeamLabel = $publicScopeTeamLabel ?? null;
 $publicScopeSportLabel = $publicScopeSportLabel ?? null;
 $allTeamsLabel = 'All teams';
@@ -26,8 +27,8 @@ $allTeamsLabel = 'All teams';
 $currentScopeLabel = $allTeamsLabel;
 if ($scopeTeam !== 'all' && is_string($publicScopeTeamLabel) && $publicScopeTeamLabel !== '') {
     $currentScopeLabel = $publicScopeTeamLabel;
-} elseif ($scopeTeam !== 'all' && isset($publicTeamOptions[(int)$scopeTeam])) {
-    $currentScopeLabel = $publicTeamOptions[(int)$scopeTeam]['label'];
+} elseif ($scopeTeamId !== null && isset($publicTeamOptions[$scopeTeamId])) {
+    $currentScopeLabel = $publicTeamOptions[$scopeTeamId]['label'];
 } elseif ($scopeSport !== 'all' && is_string($publicScopeSportLabel) && $publicScopeSportLabel !== '') {
     $currentScopeLabel = $publicScopeSportLabel;
 } elseif ($scopeSport !== 'all' && isset($publicSportOptions[$scopeSport])) {
@@ -54,7 +55,7 @@ $buildScopeUrl = static function (
     $query['sport'] = $sport;
     $query['team'] = $team;
 
-    return $currentPath . '?' . http_build_query($query);
+    return $currentPath . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
 };
 $allTeamsUrl = $buildScopeUrl('all', 'all');
 ?>
@@ -62,7 +63,7 @@ $allTeamsUrl = $buildScopeUrl('all', 'all');
     <div class="rh-public-scope-bar-inner"
          data-controller="public-sport-scope"
          data-public-sport-scope-sport-key-value="<?= h($scopeSport) ?>"
-         data-public-sport-scope-team-id-value="<?= h($scopeTeam) ?>">
+         data-public-sport-scope-team-name-value="<?= h($scopeTeam) ?>">
         <div class="dropdown rh-public-scope-dropdown">
             <button class="rh-public-scope-current"
                     type="button"
@@ -114,10 +115,11 @@ $allTeamsUrl = $buildScopeUrl('all', 'all');
                                 : 'Teams') ?>
                         </span>
                         <div class="rh-public-scope-menu-options">
-                            <?php foreach ($publicTeamOptions as $teamId => $teamOption) : ?>
+                            <?php foreach ($publicTeamOptions as $teamOption) : ?>
                                 <?php
-                                $teamUrl = $buildScopeUrl($teamOption['sportKey'], (string)$teamId);
-                                $isActiveTeam = $scopeTeam === (string)$teamId;
+                                $teamNameValue = $teamOption['teamName'];
+                                $teamUrl = $buildScopeUrl($teamOption['sportKey'], $teamNameValue);
+                                $isActiveTeam = $scopeTeam === $teamNameValue;
                                 ?>
                                 <a class="dropdown-item<?= $isActiveTeam ? ' active' : '' ?>"
                                    href="<?= h($teamUrl) ?>"

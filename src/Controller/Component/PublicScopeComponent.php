@@ -29,7 +29,7 @@ class PublicScopeComponent extends Component
 
     /**
      * @param array<string,mixed> $query
-     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null}
+     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null}
      */
     public function resolve(array $query): array
     {
@@ -40,7 +40,7 @@ class PublicScopeComponent extends Component
      * Resolve an invalid public scope to its closest valid fallback scope.
      *
      * @param array<string,mixed> $query
-     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null}
+     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null}
      */
     public function resolveSafe(array $query): array
     {
@@ -49,7 +49,7 @@ class PublicScopeComponent extends Component
 
     /**
      * @param array<string,mixed> $query
-     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null}
+     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null}
      */
     public function resolveGamesScope(array $query): array
     {
@@ -58,7 +58,7 @@ class PublicScopeComponent extends Component
 
     /**
      * @param array<string,mixed> $query
-     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null}
+     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null}
      */
     public function resolveStatsScope(array $query): array
     {
@@ -74,7 +74,7 @@ class PublicScopeComponent extends Component
      * @param string $controller Current controller name.
      * @param string $action Current action name.
      * @param array<int|string,mixed> $pass Current route pass parameters.
-     * @param array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null} $scope Resolved public scope.
+     * @param array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null} $scope Resolved public scope.
      * @return bool
      */
     public function shouldShowScopeBar(
@@ -94,7 +94,7 @@ class PublicScopeComponent extends Component
     /**
      * Determine whether a real public sport or team is selected.
      *
-     * @param array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null} $scope Resolved public scope.
+     * @param array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null} $scope Resolved public scope.
      * @return bool
      */
     public function hasScopeSelection(array $scope): bool
@@ -112,7 +112,7 @@ class PublicScopeComponent extends Component
 
     /**
      * @param string|null $sportKey The selected sport key.
-     * @return array<int,array{label:string,sportKey:string}>
+     * @return array<int,array{label:string,sportKey:string,teamName:string}>
      */
     public function getTeamOptions(?string $sportKey): array
     {

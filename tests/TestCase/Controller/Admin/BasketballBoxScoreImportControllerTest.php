@@ -465,10 +465,11 @@ TEXT;
         ]);
 
         $this->assertResponseCode(302);
-        $this->assertStringContainsString(
-            'sport=basketball&team=1',
-            $this->_response->getHeaderLine('Location'),
-        );
+        $locationQuery = (string)parse_url($this->_response->getHeaderLine('Location'), PHP_URL_QUERY);
+        $redirectQuery = [];
+        parse_str($locationQuery, $redirectQuery);
+        $this->assertSame('basketball', $redirectQuery['sport'] ?? null);
+        $this->assertSame('Los Angeles Lakers', $redirectQuery['team'] ?? null);
         $seasonTotals = $this->fetchTable('StatBasketSeasonPerson')->get(1);
         self::assertSame(121, (int)$seasonTotals->PTS);
     }

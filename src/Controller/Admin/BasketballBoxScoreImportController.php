@@ -152,8 +152,11 @@ class BasketballBoxScoreImportController extends AppController
                             ? (int)($game->team_season->team_id ?? 0)
                             : 0;
                         $redirectUrl = ['controller' => 'Games', 'action' => 'view', $gameId];
-                        if ($teamId > 0) {
-                            $redirectUrl['?'] = ['sport' => 'basketball', 'team' => (string)$teamId];
+                        $teamName = $game instanceof Game
+                            ? (string)($game->team_season->team->team_name ?? '')
+                            : '';
+                        if ($teamId > 0 && $teamName !== '') {
+                            $redirectUrl['?'] = ['sport' => 'basketball', 'team' => $teamName];
                         }
 
                         return $this->redirect($redirectUrl);
