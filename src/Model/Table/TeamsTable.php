@@ -7,6 +7,7 @@ use App\Service\SportConfigService;
 use ArrayObject;
 use Cake\Datasource\EntityInterface;
 use Cake\Event\EventInterface;
+use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
 use Cake\Validation\Validator;
 
@@ -143,6 +144,19 @@ class TeamsTable extends Table
             ->inList('gender', ['M', 'F', 'C'], 'Gender must be M (Male), F (Female), or C (Co-ed)');
 
         return $validator;
+    }
+
+    /**
+     * Enforce team-name uniqueness across all sports.
+     *
+     * @param \Cake\ORM\RulesChecker $rules Rules checker.
+     * @return \Cake\ORM\RulesChecker
+     */
+    public function buildRules(RulesChecker $rules): RulesChecker
+    {
+        $rules->add($rules->isUnique(['team_name'], 'Base team name must be unique.'));
+
+        return $rules;
     }
 
     /**

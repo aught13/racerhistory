@@ -7,6 +7,15 @@ and this project adheres (at the moment) to semantic versioning *starting with p
 
 ## [Unreleased]
 
+### Added
+
+- Public sport/team scope URLs use globally unique base team names; numeric team IDs remain supported for existing links.
+- Basketball box-score previews support automatic source-team matching with a manual override, and require an applied mapping before saving when teams cannot be matched.
+
+### Changed
+
+- Completed-game social previews now include both team scores; games without both scores show the matchup and date instead.
+
 ## [4.1.3] - 2026-11-15
 
 ### Added
@@ -78,7 +87,7 @@ and this project adheres (at the moment) to semantic versioning *starting with p
 
 ### Fixed
 
-- Large box-score preview saves no longer lose CakePHP FormProtection fields when PHP truncates requests at its default `max_input_vars` limit; the webroot config raises the limit for supported PHP SAPIs.
+- Large box-score preview saves no longer lose CakePHP FormProtection fields when PHP truncates multipart requests; the webroot config raises both `max_input_vars` and `max_multipart_body_parts` for supported PHP SAPIs.
 - Modern Sidearm detail tables keep styled game totals separate from period values, so an aggregate rebound total is not presented as a quarter stat. Missing source period values remain blank.
 - Role data-scope migration now matches the unsigned team key and can recover from partial migration runs while preserving legacy role access.
 - Modern overtime periods now map to the game's configured overtime fields; cumulative detail totals are not mistaken for overtime stats, and missing period defensive rebounds are derived from total minus offensive rebounds.

@@ -11,7 +11,7 @@ describe("public-sport-scope controller", () => {
         document.body.innerHTML = `
             <form data-controller="public-sport-scope"
                                     data-public-sport-scope-sport-key-value="all"
-                  data-public-sport-scope-team-id-value="all"
+                  data-public-sport-scope-team-name-value="all"
                   data-action="submit->public-sport-scope#submit">
                 <select name="sport" data-public-sport-scope-target="sport"
                         data-action="change->public-sport-scope#changeSport">
@@ -22,11 +22,13 @@ describe("public-sport-scope controller", () => {
                 <select name="team" data-public-sport-scope-target="team"
                         data-action="change->public-sport-scope#changeTeam">
                     <option value="all" data-sport-key="all" selected>All teams</option>
-                    <option value="3" data-sport-key="football">Giants (Football)</option>
+                    <option value="New York Giants" data-sport-key="football">Giants (Football)</option>
                 </select>
                 <a id="shared-link" href="/blog/story">Story</a>
                 <a id="explicit-link" href="/people/1?sport=football&team=3&show_all_history=1">Profile</a>
                 <a id="admin-link" href="/admin/teams">Admin</a>
+                <a id="static-stats-link" href="/stats" data-preserve-public-scope="false">Stats</a>
+                <a id="static-games-link" href="/games" data-preserve-public-scope="false">Games</a>
             </form>
         `;
 
@@ -51,6 +53,8 @@ describe("public-sport-scope controller", () => {
             "sport=football",
         );
         expect(document.getElementById("admin-link").search).toBe("");
+        expect(document.getElementById("static-stats-link").search).toBe("");
+        expect(document.getElementById("static-games-link").search).toBe("");
     });
 
     test("changing sport resets the team and submits the form", () => {
@@ -72,7 +76,7 @@ describe("public-sport-scope controller", () => {
         const sport = document.querySelector('[name="sport"]');
         form.requestSubmit = jest.fn();
 
-        team.value = "3";
+        team.value = "New York Giants";
         team.dispatchEvent(new Event("change", { bubbles: true }));
 
         expect(sport.value).toBe("football");
@@ -101,7 +105,7 @@ describe("public-sport-scope controller", () => {
         await Promise.resolve();
 
         const refreshedTeam = document.querySelector('[name="team"]');
-        refreshedTeam.value = "3";
+        refreshedTeam.value = "New York Giants";
         refreshedTeam.dispatchEvent(new Event("change", { bubbles: true }));
 
         expect(hiddenSport.value).toBe("football");
@@ -117,6 +121,68 @@ describe("public-sport-scope controller", () => {
 
         expect(document.getElementById("shared-link").search).toBe(
             "?sport=all&team=all",
+        );
+    });
+
+    test("scope bar whitespace toggles the dropdown menu", async () => {
+        const scopeBar = document.createElement("div");
+        scopeBar.id = "scope-bar";
+        scopeBar.className = "rh-public-scope-bar-inner";
+        scopeBar.dataset.controller = "public-sport-scope";
+        scopeBar.dataset.publicSportScopeSportKeyValue = "basketball";
+        scopeBar.dataset.publicSportScopeTeamNameValue = "all";
+        scopeBar.innerHTML = `
+            <button class="rh-public-scope-more-toggle" type="button">More</button>
+            <ul class="rh-public-scope-menu">
+                <li><a href="/stats">Stats</a></li>
+            </ul>
+        `;
+        document.body.appendChild(scopeBar);
+
+        application.stop();
+        application = Application.start();
+        application.register("public-sport-scope", PublicSportScopeController);
+        await Promise.resolve();
+
+        scopeBar.dispatchEvent(new Event("click", { bubbles: true }));
+        expect(
+            scopeBar
+                .querySelector(".rh-public-scope-menu")
+                .classList.contains("show"),
+        ).toBe(true);
+
+        scopeBar
+            .querySelector(".rh-public-scope-menu")
+            .dispatchEvent(new Event("click", { bubbles: true }));
+        expect(
+            scopeBar
+                .querySelector(".rh-public-scope-menu")
+                .classList.contains("show"),
+        ).toBe(true);
+    });
+
+    test("canonicalizes a double-encoded team name after scope resolution", async () => {
+        document.body.innerHTML = `
+            <div class="rh-public-scope-bar-inner"
+                 data-controller="public-sport-scope"
+                 data-public-sport-scope-sport-key-value="basketball"
+                 data-public-sport-scope-team-name-value="Women's Basketball">
+                <a href="/seasons">Seasons</a>
+            </div>
+        `;
+        window.history.pushState(
+            {},
+            "",
+            "/seasons/112?sport=basketball&team=Women%2527s%2520Basketball",
+        );
+
+        application.stop();
+        application = Application.start();
+        application.register("public-sport-scope", PublicSportScopeController);
+        await Promise.resolve();
+
+        expect(new URL(window.location.href).searchParams.get("team")).toBe(
+            "Women's Basketball",
         );
     });
 });

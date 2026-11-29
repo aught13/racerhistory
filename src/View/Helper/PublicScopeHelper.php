@@ -40,9 +40,14 @@ class PublicScopeHelper extends Helper
             return $url;
         }
 
+        $teamValue = $scope['teamName'] ?? null;
+        if (!is_string($teamValue) || $teamValue === '') {
+            $teamValue = isset($scope['teamId']) ? (string)$scope['teamId'] : 'all';
+        }
+
         $scopeQuery = [
             'sport' => $scope['sportKey'] ?? 'all',
-            'team' => isset($scope['teamId']) ? (string)$scope['teamId'] : 'all',
+            'team' => $teamValue,
         ];
         $routeQuery = $url['?'] ?? [];
         if (!is_array($routeQuery)) {

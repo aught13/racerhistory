@@ -10,7 +10,7 @@
  * - jQuery 3.7.1 for enhanced JavaScript functionality
  * - Responsive navigation with authentication status display
  * - Bootstrap Icons 1.11.3 for UI elements
- * - Custom cake.css for application-specific styling
+ * - Vite-built CSS for public application styling
  * - Flash message display area
  * - Responsive footer with copyright information
  *
@@ -38,7 +38,7 @@ $htmlThemeAttribute = in_array($themeCookie, ['light', 'dark'], true)
     : '';
 $content = $this->fetch('content');
 $flash = $this->Flash->render();
-$publicScope = $this->get('publicScope') ?? ['sportKey' => null, 'teamId' => null];
+$publicScope = $this->get('publicScope') ?? ['sportKey' => null, 'teamId' => null, 'teamName' => null];
 $socialTitle = trim((string)$this->fetch('socialTitle'));
 if ($socialTitle === '') {
     $socialTitle = trim((string)$this->fetch('title'));
@@ -49,7 +49,7 @@ if ($socialTitle === '') {
 
 $socialDescription = trim((string)$this->fetch('socialDescription'));
 if ($socialDescription === '') {
-    $socialDescription = 'RacerHistory tracks players, teams, games, and stat leaders from across the sport.';
+    $socialDescription = 'RacerHistory tracks players, teams, games, and stat leaders.';
 }
 
 $socialImageUrl = trim((string)$this->fetch('socialImageUrl'));
@@ -128,8 +128,10 @@ $currentUrl = $this->Url->build($this->request->getRequestTarget(), ['fullBase' 
     <link rel="stylesheet" href="https://cdn.datatables.net/searchbuilder/1.8.4/css/searchBuilder.bootstrap5.min.css">
     <link href="https://cdn.jsdelivr.net/npm/datatables.net-datetime@1.6.3/dist/dataTables.dateTime.min.css" rel="stylesheet">
 
-    <!-- Optional: Custom styles -->
-    <?= $this->Html->css(['frontend']) ?>
+    <!-- Public application styles -->
+    <?php if (class_exists('CakeVite\\View\\Helper\\ViteHelper') || class_exists('Josbeir\\Vite\\View\\Helper\\ViteHelper')) : ?>
+        <?= $this->Vite->css(['files' => ['js/styles/frontend.css'], 'block' => false]) ?>
+    <?php endif; ?>
 
     <?= $this->fetch('meta') ?>
     <?= $this->fetch('css') ?>
@@ -173,6 +175,16 @@ $bodyClass = trim(($identity ? 'rh-has-user ' : '') . ($isMainPage ? 'rh-has-hea
         'content' => $content,
         'flash' => $flash,
         'publicScope' => $publicScope,
+        'publicSportOptions' => $this->get('publicSportOptions') ?? [],
+        'publicTeamOptions' => $this->get('publicTeamOptions') ?? [],
+        'showPublicSportSelector' => (bool)($this->get('showPublicSportSelector') ?? false),
+        'showPublicTeamSelector' => (bool)($this->get('showPublicTeamSelector') ?? false),
+        'isStatsController' => (bool)($this->get('isStatsController') ?? false),
+        'showPublicScopeBar' => (bool)($this->get('showPublicScopeBar') ?? false),
+        'hasPublicScopeSelection' => (bool)($this->get('hasPublicScopeSelection') ?? false),
+        'publicScopeTeamLabel' => $this->get('publicScopeTeamLabel'),
+        'publicScopeSportLabel' => $this->get('publicScopeSportLabel'),
+        'statsScopeSupported' => (bool)($this->get('statsScopeSupported') ?? false),
     ]) ?>
 
 </body>

@@ -129,6 +129,96 @@ class BasketballBoxScoreImportServiceTest extends TestCase
 
         self::assertSame('Canaan, Isaiah', $preview['teamRows'][0]['name']);
         self::assertSame('John Smith', $preview['opponentRows'][0]['name']);
+        self::assertFalse($preview['showTeamMapping']);
+        self::assertSame(0, $preview['sourceTeamIndex']);
+    }
+
+    /**
+     * Keep unmatched source teams unresolved until a user selects the game's team.
+     *
+     * @return void
+     */
+    public function testBuildPreviewUsesSelectedSourceTeamAndOffersAnUnresolvedMapping(): void
+    {
+        $game = new Game([
+            'periods' => 2,
+            'team_season' => (object)['team' => (object)[
+                'team_name' => "Racers Women's Basketball",
+                'team_nickname' => 'Racers',
+                'team_scorebug' => 'MUR',
+            ]],
+            'opponent' => (object)[
+                'opponent_name' => 'Northern Kentucky Noorse',
+                'opponent_short' => 'Northern Kentucky',
+                'opponent_abbr' => 'NKU',
+            ],
+        ]);
+        $service = new class ($game) extends BasketballBoxScoreImportService {
+            /**
+             * @param \App\Model\Entity\Game $game Game used by the preview.
+             */
+            public function __construct(private Game $game)
+            {
+                parent::__construct();
+            }
+
+            /**
+             * @param int $gameId Game ID.
+             * @return array<string, mixed>
+             */
+            public function getAdminImportData(int $gameId): array
+            {
+                return ['game' => $this->game, 'roster' => [], 'existingRosterIds' => []];
+            }
+        };
+        $parsed = [
+            'date' => null,
+            'teams' => [
+                [
+                    'label' => 'Source visitors',
+                    'score' => 46,
+                    'players' => [['jersey' => '12', 'name' => 'Opponent Player', 'PTS' => 10]],
+                    'totals' => ['PTS' => 46],
+                ],
+                [
+                    'label' => 'Source home',
+                    'score' => 96,
+                    'players' => [['jersey' => '8', 'name' => 'Team Player', 'PTS' => 17]],
+                    'totals' => ['PTS' => 96],
+                ],
+            ],
+            'game_results' => ['attendance' => null, 'officials' => [], 'period_scores' => []],
+            'period_boxes' => [],
+        ];
+        $buildPreview = (new ReflectionClass(BasketballBoxScoreImportService::class))
+            ->getMethod('buildPreview');
+
+        $unmatched = $buildPreview->invoke($service, 1, $parsed, '');
+        self::assertSame('', $unmatched['sourceTeamIndex']);
+        self::assertSame('', $unmatched['appliedSourceTeamIndex']);
+        self::assertSame(['Source visitors', 'Source home'], $unmatched['sourceTeamLabels']);
+        self::assertStringContainsString('Choose which source team', implode(' ', $unmatched['warnings']));
+
+        $mapped = $buildPreview->invoke($service, 1, $parsed, '', 1);
+        self::assertSame('Source home', $mapped['team']['label']);
+        self::assertSame('Source visitors', $mapped['opponent']['label']);
+        self::assertSame('Team Player', $mapped['teamRows'][0]['name']);
+        self::assertSame(1, $mapped['sourceTeamIndex']);
+        self::assertSame(1, $mapped['appliedSourceTeamIndex']);
+    }
+
+    /**
+     * Reject a source team selection outside the two detected teams.
+     *
+     * @return void
+     */
+    public function testBuildPreviewRejectsInvalidSourceTeamIndex(): void
+    {
+        $buildPreview = (new ReflectionClass(BasketballBoxScoreImportService::class))
+            ->getMethod('buildPreview');
+
+        $this->expectException(InvalidArgumentException::class);
+        $buildPreview->invoke(new BasketballBoxScoreImportService(), 1, [], '', 2);
     }
 
     /**
@@ -304,6 +394,9 @@ HTML;
             ->willReturn(['success' => true, 'game' => null, 'redirectToPeriods' => false]);
 
         $result = (new BasketballBoxScoreImportService(null, $statsService))->save(1, [
+            'source_type' => 'html',
+            'source_team_index' => '1',
+            'applied_source_team_index' => '1',
             'team_rows' => [[
                 'import' => '1',
                 'team_season_roster_id' => 1,
@@ -383,6 +476,38 @@ HTML;
 
         self::assertTrue($result['success']);
         self::assertSame(1, $result['saved']);
+    }
+
+    /**
+     * Require a selected and applied source-team mapping for parsed imports.
+     *
+     * @return void
+     */
+    public function testSaveRequiresSourceTeamMappingToBeApplied(): void
+    {
+        $service = new BasketballBoxScoreImportService();
+
+        $missingSelection = $service->save(1, [
+            'source_type' => 'html',
+            'source_team_index' => '',
+            'applied_source_team_index' => '',
+        ]);
+        self::assertFalse($missingSelection['success']);
+        self::assertSame(
+            ['Choose which source team represents the game team before saving.'],
+            $missingSelection['errors'],
+        );
+
+        $stalePreview = $service->save(1, [
+            'source_type' => 'html',
+            'source_team_index' => '1',
+            'applied_source_team_index' => '0',
+        ]);
+        self::assertFalse($stalePreview['success']);
+        self::assertSame(
+            ['Apply the selected team mapping and review the preview before saving.'],
+            $stalePreview['errors'],
+        );
     }
 
     /**
@@ -551,6 +676,38 @@ HTML;
 
         $index = $method->invoke(new BasketballBoxScoreImportService(), [
             ['label' => 'Bellarmine'],
+            ['label' => 'Murray St.'],
+        ], $game);
+
+        self::assertSame(1, $index);
+    }
+
+    /**
+     * Resolve an abbreviated source name against the full opponent name.
+     *
+     * @return void
+     */
+    public function testResolveTeamIndexMatchesFullKentuckyNameToSourceAbbreviation(): void
+    {
+        $game = new Game([
+            'team_season' => (object)[
+                'team' => (object)[
+                    'team_name' => "Women's Basketball",
+                    'team_nickname' => 'Racers',
+                    'team_scorebug' => 'MUR',
+                ],
+            ],
+            'opponent' => (object)[
+                'opponent_name' => 'Northern Kentucky Noorse',
+                'opponent_short' => '',
+                'opponent_abbr' => 'NKU',
+            ],
+        ]);
+        $method = (new ReflectionClass(BasketballBoxScoreImportService::class))
+            ->getMethod('resolveTeamIndex');
+
+        $index = $method->invoke(new BasketballBoxScoreImportService(), [
+            ['label' => 'Northern Ky.'],
             ['label' => 'Murray St.'],
         ], $game);
 

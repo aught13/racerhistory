@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Model\Entity\Game;
 use App\Model\Entity\Opponent;
 use App\Model\Entity\Team;
 use App\Service\BasketballBoxScoreImportService;
@@ -55,6 +56,8 @@ class BasketballBoxScoreImportController extends AppController
             'source_url',
             'raw_text',
             'source_type',
+            'source_team_index',
+            'applied_source_team_index',
             'team_rows',
             'opponent_rows',
             'team_box',
@@ -125,7 +128,18 @@ class BasketballBoxScoreImportController extends AppController
 
         if ($this->request->is('post')) {
             try {
-                if ($intent === 'save') {
+                if ($intent === 'apply_team_mapping') {
+                    if ($sourceType === 'csv') {
+                        throw new InvalidArgumentException('CSV rows already identify the team and opponent sides.');
+                    }
+
+                    $sourceTeamIndex = $this->requestedSourceTeamIndex();
+                    if ($sourceTeamIndex === null) {
+                        throw new InvalidArgumentException('Choose which source team represents the game team.');
+                    }
+
+                    $viewData = $this->importService->preview($gameId, $rawText, $sourceTeamIndex);
+                } elseif ($intent === 'save') {
                     $result = $this->importService->save($gameId, (array)$this->request->getData());
                     if ($result['success']) {
                         $this->Flash->success(__('The selected box-score data was imported.'));
@@ -133,16 +147,31 @@ class BasketballBoxScoreImportController extends AppController
                             $this->Flash->warning(__('Skipped {0} duplicate player rows.', $result['skipped']));
                         }
 
-                        return $this->redirect(['controller' => 'Games', 'action' => 'view', $gameId]);
+                        $game = $viewData['game'] ?? null;
+                        $teamId = $game instanceof Game
+                            ? (int)($game->team_season->team_id ?? 0)
+                            : 0;
+                        $redirectUrl = ['controller' => 'Games', 'action' => 'view', $gameId];
+                        $teamName = $game instanceof Game
+                            ? (string)($game->team_season->team->team_name ?? '')
+                            : '';
+                        if ($teamId > 0 && $teamName !== '') {
+                            $redirectUrl['?'] = ['sport' => 'basketball', 'team' => $teamName];
+                        }
+
+                        return $this->redirect($redirectUrl);
                     }
 
                     foreach ($result['errors'] as $error) {
                         $this->Flash->error($error);
                     }
 
+                    $sourceTeamIndex = $sourceType === 'csv'
+                        ? null
+                        : $this->requestedSourceTeamIndex();
                     $viewData = $sourceType === 'csv'
                         ? $this->importService->previewCsv($gameId, $rawText)
-                        : $this->importService->preview($gameId, $rawText);
+                        : $this->importService->preview($gameId, $rawText, $sourceTeamIndex);
                 } else {
                     $pdfFile = $this->normalizeUpload($this->request->getData('pdf_file'));
                     $csvFile = $this->normalizeUpload($this->request->getData('csv_file'));
@@ -182,6 +211,27 @@ class BasketballBoxScoreImportController extends AppController
         $this->set($viewData + ['rawText' => $rawText, 'sourceType' => $sourceType, 'sourceUrl' => $sourceUrl]);
 
         return null;
+    }
+
+    /**
+     * Read the selected source team index from the importer form.
+     *
+     * @return int|null Selected source team index
+     * @throws \InvalidArgumentException When the submitted index is invalid
+     */
+    private function requestedSourceTeamIndex(): ?int
+    {
+        $sourceTeamIndex = $this->request->getData('source_team_index');
+        if ($sourceTeamIndex === null || $sourceTeamIndex === '') {
+            return null;
+        }
+
+        $validatedIndex = filter_var($sourceTeamIndex, FILTER_VALIDATE_INT);
+        if (!is_int($validatedIndex) || !in_array($validatedIndex, [0, 1], true)) {
+            throw new InvalidArgumentException('Choose one of the detected source teams.');
+        }
+
+        return $validatedIndex;
     }
 
     /**

@@ -4,10 +4,7 @@ import path from "path";
 const __dirname = path.join(process.cwd(), "webroot", "js", "tests");
 
 describe("frontend.css variables", () => {
-    const cssPath = path.resolve(
-        __dirname,
-        "../../../webroot/css/frontend.css",
-    );
+    const cssPath = path.resolve(__dirname, "../../../js/styles/frontend.css");
     let css;
 
     beforeAll(() => {
@@ -51,10 +48,13 @@ describe("frontend.css variables", () => {
             /\.rh-navbar \.rh-nav-panel \.nav-link[\s\S]*?color:\s*var\(--rh-nav-panel-text\)/,
         );
         expect(css).toMatch(
-            /\.rh-nav-scope \.form-select[\s\S]*?background-color:\s*transparent[\s\S]*?border-color:\s*transparent/,
+            /\.rh-public-scope-menu \.dropdown-item[\s\S]*?color:\s*var\(--rh-navy\)/,
         );
         expect(css).toMatch(
-            /\.rh-nav-scope \.form-select:focus-visible[\s\S]*?outline:\s*2px solid var\(--rh-navy\)/,
+            /\.rh-public-scope-more-toggle:hover[\s\S]*?background:\s*rgba\(0, 33, 68, 0\.06\)/,
+        );
+        expect(css).toMatch(
+            /:root\[data-theme="dark"\] \.rh-public-scope-menu[\s\S]*background:\s*#ffffff/i,
         );
     });
 
@@ -72,10 +72,7 @@ describe("frontend.css variables", () => {
 });
 
 describe("dark mode component overrides", () => {
-    const cssPath = path.resolve(
-        __dirname,
-        "../../../webroot/css/frontend.css",
-    );
+    const cssPath = path.resolve(__dirname, "../../../js/styles/frontend.css");
     let css;
 
     beforeAll(() => {

@@ -22,11 +22,6 @@ class PublicSportScopeService
     private ?array $configuredTeamsCache = null;
 
     /**
-     * @var array<int,true>|null
-     */
-    private ?array $teamsWithResultsCache = null;
-
-    /**
      * @param \App\Model\Table\TeamsTable|null $teamsTable Teams table.
      * @param \App\Service\TeamSportContextService|null $teamSportContextService Team sport resolver.
      */
@@ -46,7 +41,7 @@ class PublicSportScopeService
      * Invalid selections must be handled as invalid, not interpreted as all/all.
      *
      * @param array<string,mixed> $query Query parameters.
-     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null}
+     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null}
      */
     public function resolve(array $query): array
     {
@@ -74,18 +69,14 @@ class PublicSportScopeService
 
         $teamValue = trim((string)$rawTeam);
         if ($teamValue === '' || strcasecmp($teamValue, 'all') === 0) {
-            return $this->validScope($sportKey, null);
+            return $this->validScope($sportKey, null, null);
         }
 
-        if (!ctype_digit($teamValue) || (int)$teamValue <= 0) {
-            return $this->invalidScope('invalid_team');
-        }
-
-        $teamId = (int)$teamValue;
-        $team = $teams[$teamId] ?? null;
+        $team = $this->findTeamByScopeValue($teamValue, $teams);
         if (!$team instanceof Team) {
             return $this->invalidScope('invalid_team');
         }
+        $teamId = (int)$team->id;
 
         $teamSportKey = $this->teamSportContextService->resolveSportKeyFromTeam($team);
         if ($teamSportKey === null) {
@@ -96,31 +87,114 @@ class PublicSportScopeService
             return $this->invalidScope('team_sport_mismatch');
         }
 
-        return $this->validScope($teamSportKey, $teamId);
+        return $this->validScope($teamSportKey, $teamId, (string)$team->team_name);
+    }
+
+    /**
+     * Resolve an invalid public scope to its closest valid browse scope.
+     *
+     * @param array<string,mixed> $query Query parameters.
+     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null}
+     */
+    public function resolveSafe(array $query): array
+    {
+        $scope = $this->resolve($query);
+        if ($scope['valid']) {
+            return $scope;
+        }
+
+        $teams = $this->getConfiguredTeams();
+        $sportOptions = $this->buildAvailableSportOptions($teams);
+
+        $team = null;
+        $rawTeam = $query['team'] ?? 'all';
+        if (is_scalar($rawTeam)) {
+            $teamValue = trim((string)$rawTeam);
+            if ($teamValue !== '' && strcasecmp($teamValue, 'all') !== 0) {
+                $team = $this->findTeamByScopeValue($teamValue, $teams);
+            }
+        }
+
+        if ($team instanceof Team) {
+            $teamSportKey = $this->teamSportContextService->resolveSportKeyFromTeam($team);
+            if ($teamSportKey !== null && isset($sportOptions[$teamSportKey])) {
+                return $this->validScope($teamSportKey, (int)$team->id, (string)$team->team_name);
+            }
+        }
+
+        $rawSport = $query['sport'] ?? 'all';
+        if (is_scalar($rawSport)) {
+            $sportValue = trim((string)$rawSport);
+            if ($sportValue !== '' && strcasecmp($sportValue, 'all') !== 0) {
+                $sportKey = $this->teamSportContextService->resolveSportKey($sportValue);
+                if ($sportKey !== null && isset($sportOptions[$sportKey])) {
+                    return $this->validScope($sportKey, null, null);
+                }
+            }
+        }
+
+        return $this->validScope(null, null, null);
     }
 
     /**
      * Resolve a Games browse scope, selecting the only team with public results when possible.
      *
      * @param array<string,mixed> $query Query parameters.
-     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null}
+     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null}
      */
     public function resolveGamesScope(array $query): array
     {
         $scope = $this->resolve($query);
-        if (!$scope['valid'] || $scope['teamId'] !== null) {
-            return $scope;
+        if (!$scope['valid']) {
+            $scope = $this->resolveSafe($query);
         }
 
-        $teamOptions = $this->getTeamOptions($scope['sportKey']);
-        $teamsWithResults = array_intersect_key($teamOptions, $this->getTeamsWithResults());
-        if (count($teamsWithResults) !== 1) {
-            return $scope;
+        return $scope;
+    }
+
+    /**
+     * Determine whether the public sport/team selector bar belongs on this route.
+     *
+     * @param string $controller Current controller name.
+     * @param string $action Current action name.
+     * @param array<int|string,mixed> $pass Current route pass parameters.
+     * @param array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null} $scope Resolved public scope.
+     * @return bool
+     */
+    public function shouldShowPublicScopeBar(
+        string $controller,
+        string $action,
+        array $pass,
+        array $scope,
+    ): bool {
+        if (in_array($controller, ['Seasons', 'Stats', 'Games'], true)) {
+            return true;
         }
 
-        $teamId = (int)array_key_first($teamsWithResults);
+        if (in_array($controller, ['Blog', 'People'], true)) {
+            return $scope['sportKey'] !== null && $scope['teamId'] !== null;
+        }
 
-        return $this->validScope($teamsWithResults[$teamId]['sportKey'], $teamId);
+        if ($controller === 'Pages' && $action === 'display') {
+            $page = $pass[0] ?? null;
+
+            return $page === 'home'
+                && $scope['sportKey'] !== null
+                && $scope['teamId'] !== null;
+        }
+
+        return false;
+    }
+
+    /**
+     * Determine whether a real sport or team scope is selected.
+     *
+     * @param array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null} $scope Resolved public scope.
+     * @return bool
+     */
+    public function hasPublicScopeSelection(array $scope): bool
+    {
+        return $scope['sportKey'] !== null || $scope['teamId'] !== null;
     }
 
     /**
@@ -128,12 +202,15 @@ class PublicSportScopeService
      *
      * @param array<string,mixed> $query Query parameters.
      * @param array<int,string> $supportedSportKeys Sports with a stats service and stats enabled.
-     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null}
+     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null}
      */
     public function resolveStatsScope(array $query, array $supportedSportKeys): array
     {
         $scope = $this->resolve($query);
-        if (!$scope['valid'] || $scope['sportKey'] !== null || count($supportedSportKeys) !== 1) {
+        if (!$scope['valid']) {
+            $scope = $this->resolveSafe($query);
+        }
+        if ($scope['sportKey'] !== null || count($supportedSportKeys) !== 1) {
             return $scope;
         }
 
@@ -159,7 +236,7 @@ class PublicSportScopeService
      * Get configured teams, optionally restricted to one sport.
      *
      * @param string|null $sportKey Canonical sport key, or null for every sport.
-     * @return array<int,array{label:string,sportKey:string}>
+     * @return array<int,array{label:string,sportKey:string,teamName:string}>
      */
     public function getTeamOptions(?string $sportKey = null): array
     {
@@ -187,6 +264,7 @@ class PublicSportScopeService
             $options[(int)$team->id] = [
                 'label' => $label,
                 'sportKey' => $teamSportKey,
+                'teamName' => (string)$team->team_name,
             ];
         }
 
@@ -234,36 +312,6 @@ class PublicSportScopeService
     }
 
     /**
-     * @return array<int,true>
-     */
-    private function getTeamsWithResults(): array
-    {
-        if ($this->teamsWithResultsCache !== null) {
-            return $this->teamsWithResultsCache;
-        }
-
-        $gamesTable = TableRegistry::getTableLocator()->get('Games');
-        $rows = $gamesTable->find('withResult')
-            ->select(['team_id' => 'Teams.id'])
-            ->innerJoinWith('TeamSeason.Teams')
-            ->distinct(['Teams.id'])
-            ->all()
-            ->toArray();
-
-        $teamIds = [];
-        foreach ($rows as $row) {
-            $teamId = (int)$row->get('team_id');
-            if ($teamId > 0) {
-                $teamIds[$teamId] = true;
-            }
-        }
-
-        $this->teamsWithResultsCache = $teamIds;
-
-        return $this->teamsWithResultsCache;
-    }
-
-    /**
      * @param array<int,\App\Model\Entity\Team> $teams Configured teams.
      * @return array<string,string>
      */
@@ -286,21 +334,62 @@ class PublicSportScopeService
     /**
      * @param string|null $sportKey Canonical sport key.
      * @param int|null $teamId Team identifier.
-     * @return array{valid:bool,error:null,sportKey:string|null,teamId:int|null}
+     * @param string|null $teamName Team base name.
+     * @return array{valid:bool,error:null,sportKey:string|null,teamId:int|null,teamName:string|null}
      */
-    private function validScope(?string $sportKey, ?int $teamId): array
+    private function validScope(?string $sportKey, ?int $teamId, ?string $teamName): array
     {
         return [
             'valid' => true,
             'error' => null,
             'sportKey' => $sportKey,
             'teamId' => $teamId,
+            'teamName' => $teamName,
         ];
     }
 
     /**
+     * Resolve a team name or a legacy numeric team ID against configured teams.
+     *
+     * @param string $value Team base name or legacy ID.
+     * @param array<int,\App\Model\Entity\Team> $teams Configured teams keyed by ID.
+     * @return \App\Model\Entity\Team|null
+     */
+    private function findTeamByScopeValue(string $value, array $teams): ?Team
+    {
+        $nameMatch = null;
+        $decodedValue = rawurldecode($value);
+        $formDecodedValue = urldecode($value);
+        foreach ($teams as $team) {
+            $teamName = (string)$team->team_name;
+            if (
+                strcasecmp($teamName, $value) !== 0
+                && strcasecmp($teamName, $decodedValue) !== 0
+                && strcasecmp($teamName, $formDecodedValue) !== 0
+            ) {
+                continue;
+            }
+            if ($nameMatch instanceof Team) {
+                return null;
+            }
+            $nameMatch = $team;
+        }
+
+        if ($nameMatch instanceof Team) {
+            return $nameMatch;
+        }
+        if (!ctype_digit($value) || (int)$value <= 0) {
+            return null;
+        }
+
+        $team = $teams[(int)$value] ?? null;
+
+        return $team instanceof Team ? $team : null;
+    }
+
+    /**
      * @param string $error Invalid scope reason.
-     * @return array{valid:false,error:string,sportKey:null,teamId:null}
+     * @return array{valid:false,error:string,sportKey:null,teamId:null,teamName:null}
      */
     private function invalidScope(string $error): array
     {
@@ -309,6 +398,7 @@ class PublicSportScopeService
             'error' => $error,
             'sportKey' => null,
             'teamId' => null,
+            'teamName' => null,
         ];
     }
 }
