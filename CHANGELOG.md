@@ -10,6 +10,7 @@ and this project adheres (at the moment) to semantic versioning *starting with p
 ### Added
 
 - Basketball Stats reports now include scope-aware titles and Team columns, plus Totals, Per Game, and availability-filtered Advanced views for season, career, and game stats. The selected view is reflected in the URL for shareable filtered reports.
+- Public basketball advanced-stat views include an in-page glossary popover with metric definitions and formulas.
 - Public sport/team scope URLs use globally unique base team names; numeric team IDs remain supported for existing links.
 - Basketball box-score previews support automatic source-team matching with a manual override, and require an applied mapping before saving when teams cannot be matched.
 

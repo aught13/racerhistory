@@ -145,24 +145,29 @@ $activeViewId = is_string($requestedView) && in_array($requestedView, $viewIds, 
 
     <?= $this->element('Stats/table_assets') ?>
 
-    <ul class="nav nav-tabs mb-3 stats-report__nav" role="tablist" aria-label="Statistics views">
-        <?php foreach ($views as $view) : ?>
-            <?php $active = $view['id'] === $activeViewId; ?>
-            <li class="nav-item" role="presentation">
-                <button
-                    class="nav-link<?= $active ? ' active' : '' ?>"
-                    id="stats-<?= h($statType) ?>-<?= h($view['id']) ?>-tab"
-                    type="button"
-                    role="tab"
-                    data-bs-toggle="tab"
-                    data-stats-view-tab="<?= h($view['id']) ?>"
-                    data-bs-target="#stats-<?= h($statType) ?>-<?= h($view['id']) ?>-panel"
-                    aria-controls="stats-<?= h($statType) ?>-<?= h($view['id']) ?>-panel"
-                    aria-selected="<?= $active ? 'true' : 'false' ?>"
-                ><?= h($view['label']) ?></button>
-            </li>
-        <?php endforeach; ?>
-    </ul>
+    <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3">
+        <ul class="nav nav-tabs flex-grow-1 mb-0 stats-report__nav" role="tablist" aria-label="Statistics views">
+            <?php foreach ($views as $view) : ?>
+                <?php $active = $view['id'] === $activeViewId; ?>
+                <li class="nav-item" role="presentation">
+                    <button
+                        class="nav-link<?= $active ? ' active' : '' ?>"
+                        id="stats-<?= h($statType) ?>-<?= h($view['id']) ?>-tab"
+                        type="button"
+                        role="tab"
+                        data-bs-toggle="tab"
+                        data-stats-view-tab="<?= h($view['id']) ?>"
+                        data-bs-target="#stats-<?= h($statType) ?>-<?= h($view['id']) ?>-panel"
+                        aria-controls="stats-<?= h($statType) ?>-<?= h($view['id']) ?>-panel"
+                        aria-selected="<?= $active ? 'true' : 'false' ?>"
+                    ><?= h($view['label']) ?></button>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+        <?php if ($statsHasAdvanced) : ?>
+            <?= $this->element('Stats/glossary') ?>
+        <?php endif; ?>
+    </div>
 
     <div class="tab-content">
         <?php foreach ($views as $view) : ?>

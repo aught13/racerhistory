@@ -274,6 +274,7 @@ class SeasonsControllerTest extends TestCase
         $this->assertResponseContains('data-season-advanced-table');
         $this->assertResponseContains('Basic Box Score Stats');
         $this->assertResponseContains('Advanced Box Score Stats');
+        $this->assertResponseContains('Basketball Advanced Stats Glossary');
         $this->assertResponseNotContains('marks the highest value');
         $this->assertResponseContains('Per Game');
         $this->assertResponseNotContains('GS = games started.');

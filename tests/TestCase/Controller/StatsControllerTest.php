@@ -378,6 +378,8 @@ class StatsControllerTest extends TestCase
             $this->assertResponseOk();
             $this->assertResponseContains('data-stats-view="per_game"');
             $this->assertResponseContains('data-stats-view="advanced"');
+            $this->assertResponseContains('Basketball Advanced Stats Glossary');
+            $this->assertResponseContains('PTS / (2 * (FGA + 0.475 * FTA))');
         }
     }
 

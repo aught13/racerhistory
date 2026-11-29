@@ -2591,6 +2591,39 @@ select.dtsb-dropDown option[disabled] {
   color: var(--rh-muted) !important;
 }
 /* Season Photos Gallery */
+.rh-stat-glossary-popover {
+  --bs-popover-max-width: min(42rem, calc(100vw - 2rem));
+  --bs-popover-bg: var(--rh-surface);
+  --bs-popover-border-color: var(--rh-border);
+  --bs-popover-header-bg: var(--rh-surface);
+  --bs-popover-header-color: var(--rh-text);
+  --bs-popover-body-color: var(--rh-text);
+}
+
+.rh-stat-glossary-popover .popover-body {
+  max-height: min(70vh, 38rem);
+  overflow-y: auto;
+}
+
+.rh-stat-glossary-popover .stats-glossary-content {
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.rh-stat-glossary-popover .stats-glossary-content h6 {
+  color: var(--rh-text);
+  font-weight: 700;
+  margin-top: 1rem;
+}
+
+.rh-stat-glossary-popover .stats-glossary-content code {
+  background: var(--rh-bg);
+  border-radius: 0.2rem;
+  color: var(--rh-text);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .season-photos-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
