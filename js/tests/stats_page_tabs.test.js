@@ -1,9 +1,6 @@
 /* global afterEach, beforeEach, describe, expect, jest, test */
 
-import {
-    cleanupStatsPage,
-    initStatsPage,
-} from "../lib/stats_page_runtime.js";
+import { cleanupStatsPage, initStatsPage } from "../lib/stats_page_runtime.js";
 
 const preloadDataTables = () => {
     [
@@ -59,7 +56,9 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 25));
 describe("stats report tabs", () => {
     beforeEach(() => {
         document.body.innerHTML = "";
-        document.head.querySelectorAll("script").forEach((script) => script.remove());
+        document.head
+            .querySelectorAll("script")
+            .forEach((script) => script.remove());
         delete window.$;
         preloadDataTables();
     });
@@ -71,14 +70,15 @@ describe("stats report tabs", () => {
         }
         document.body.innerHTML = "";
         delete window.$;
+        window.history.pushState({}, "", "/");
     });
 
     test("initializes the active view and lazily loads the other tab", async () => {
         document.body.innerHTML = `
             <div id="stats-root">
                 <ul>
-                    <li class="nav-item"><button data-bs-toggle="tab" data-bs-target="#totals-panel"></button></li>
-                    <li class="nav-item"><button data-bs-toggle="tab" data-bs-target="#advanced-panel"></button></li>
+                    <li class="nav-item"><button data-bs-toggle="tab" data-stats-view-tab="totals" data-bs-target="#totals-panel"></button></li>
+                    <li class="nav-item"><button data-bs-toggle="tab" data-stats-view-tab="advanced" data-bs-target="#advanced-panel"></button></li>
                 </ul>
                 <div id="totals-panel" class="tab-pane show active" data-stats-panel="totals">
                     <div class="card"><div class="table-responsive">
@@ -116,12 +116,52 @@ describe("stats report tabs", () => {
         ).toContain("stats_view=advanced");
     });
 
+    test("updates the page URL when changing tabs and preserves filters", () => {
+        document.body.innerHTML = `
+            <div id="stats-root" data-stats-default-view="totals">
+                <ul>
+                    <li class="nav-item">
+                        <button data-bs-toggle="tab" data-stats-view-tab="totals" data-bs-target="#totals-panel"></button>
+                    </li>
+                    <li class="nav-item">
+                        <button data-bs-toggle="tab" data-stats-view-tab="advanced" data-bs-target="#advanced-panel"></button>
+                    </li>
+                </ul>
+                <div id="totals-panel" data-stats-panel="totals"></div>
+                <div id="advanced-panel" data-stats-panel="advanced"></div>
+            </div>
+        `;
+        window.history.pushState(
+            {},
+            "",
+            "/stats/player-career?sport=basketball&team=Women%27s%20Basketball&searchBuilder=state",
+        );
+        const root = document.getElementById("stats-root");
+
+        initStatsPage(root);
+        root.querySelector('[data-stats-view-tab="advanced"]').dispatchEvent(
+            new Event("shown.bs.tab", { bubbles: true }),
+        );
+
+        const advancedUrl = new URL(window.location.href);
+        expect(advancedUrl.searchParams.get("stats_view")).toBe("advanced");
+        expect(advancedUrl.searchParams.get("team")).toBe("Women's Basketball");
+        expect(advancedUrl.searchParams.get("searchBuilder")).toBe("state");
+
+        root.querySelector('[data-stats-view-tab="totals"]').dispatchEvent(
+            new Event("shown.bs.tab", { bubbles: true }),
+        );
+        expect(
+            new URL(window.location.href).searchParams.has("stats_view"),
+        ).toBe(false);
+    });
+
     test("hides unavailable advanced columns and its tab", async () => {
         document.body.innerHTML = `
             <div id="stats-root">
                 <ul>
-                    <li class="nav-item"><button data-bs-toggle="tab" data-bs-target="#totals-panel"></button></li>
-                    <li class="nav-item"><button data-bs-toggle="tab" data-bs-target="#advanced-panel"></button></li>
+                    <li class="nav-item"><button data-bs-toggle="tab" data-stats-view-tab="totals" data-bs-target="#totals-panel"></button></li>
+                    <li class="nav-item"><button data-bs-toggle="tab" data-stats-view-tab="advanced" data-bs-target="#advanced-panel"></button></li>
                 </ul>
                 <div id="totals-panel" class="tab-pane" data-stats-panel="totals"></div>
                 <div id="advanced-panel" class="tab-pane show active" data-stats-panel="advanced">
@@ -151,6 +191,9 @@ describe("stats report tabs", () => {
         expect(columnVisibility[1]).toEqual({ visible: true, redraw: false });
         expect(columnVisibility[2]).toEqual({ visible: false, redraw: false });
         expect(columnVisibility[3]).toEqual({ visible: false, redraw: false });
-        expect(root.querySelector('[data-bs-target="#advanced-panel"]').parentElement.hidden).toBe(true);
+        expect(
+            root.querySelector('[data-bs-target="#advanced-panel"]')
+                .parentElement.hidden,
+        ).toBe(true);
     });
 });

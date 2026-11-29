@@ -130,9 +130,17 @@ $actionMap = [
     'opponent-player-game' => 'opponentPlayerGame',
 ];
 $ajaxAction = $actionMap[$statType] ?? 'index';
-$activeViewId = $views[0]['id'];
+$requestedView = $this->getRequest()->getQuery('stats_view');
+$viewIds = array_column($views, 'id');
+$activeViewId = is_string($requestedView) && in_array($requestedView, $viewIds, true)
+    ? $requestedView
+    : $views[0]['id'];
 ?>
-<div class="container py-4 stats-report" data-controller="stats-page">
+<div
+    class="container py-4 stats-report"
+    data-controller="stats-page"
+    data-stats-default-view="<?= h($views[0]['id']) ?>"
+>
     <h1 class="h3 mb-4"><?= h($statsHeading) ?></h1>
 
     <?= $this->element('Stats/table_assets') ?>
@@ -147,6 +155,7 @@ $activeViewId = $views[0]['id'];
                     type="button"
                     role="tab"
                     data-bs-toggle="tab"
+                    data-stats-view-tab="<?= h($view['id']) ?>"
                     data-bs-target="#stats-<?= h($statType) ?>-<?= h($view['id']) ?>-panel"
                     aria-controls="stats-<?= h($statType) ?>-<?= h($view['id']) ?>-panel"
                     aria-selected="<?= $active ? 'true' : 'false' ?>"

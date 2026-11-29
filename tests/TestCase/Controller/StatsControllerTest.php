@@ -7,6 +7,9 @@ use App\View\AppView;
 use Cake\Http\ServerRequest;
 use Cake\TestSuite\IntegrationTestTrait;
 use Cake\TestSuite\TestCase;
+use DOMDocument;
+use DOMElement;
+use DOMXPath;
 
 /**
  * App\Controller\StatsController Test Case
@@ -326,6 +329,29 @@ class StatsControllerTest extends TestCase
         $this->assertResponseOk();
         $this->assertResponseContains('Basketball Player Season Stats - Los Angeles Lakers</h1>');
         $this->assertResponseNotContains('<th>Team</th>');
+    }
+
+    /**
+     * The requested report tab is selected when opening a shared URL.
+     *
+     * @return void
+     */
+    public function testReportOpensTheStatsViewSelectedInTheUrl(): void
+    {
+        $this->get('/stats/player-career?sport=basketball&team=all&stats_view=advanced');
+
+        $this->assertResponseOk();
+        $this->assertResponseContains('data-stats-default-view="totals"');
+        $dom = new DOMDocument();
+        libxml_use_internal_errors(true);
+        $dom->loadHTML((string)$this->_response->getBody());
+        libxml_clear_errors();
+        $xpath = new DOMXPath($dom);
+        $advancedTab = $xpath->query('//button[@data-stats-view-tab="advanced"]')->item(0);
+
+        $this->assertInstanceOf(DOMElement::class, $advancedTab);
+        $this->assertSame('true', $advancedTab->getAttribute('aria-selected'));
+        $this->assertStringContainsString('active', $advancedTab->getAttribute('class'));
     }
 
     /**

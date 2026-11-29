@@ -6,7 +6,12 @@
  * drag-to-scroll on wide tables. Initializes on DOMContentLoaded and turbo:load.
  */
 
-import { copySearchBuilderLinkToClipboard } from "../lib/datatables_searchbuilder_url_state.mjs";
+import {
+    copySearchBuilderLinkToClipboard,
+    getSearchBuilderStateFromUrl,
+    initializeSearchBuilderUrlState,
+    restoreSearchBuilderStateFromUrl,
+} from "../lib/datatables_searchbuilder_url_state.mjs";
 
 /** Stat column header labels that contain numeric data. */
 const NUMERIC_COLUMNS = [
@@ -120,63 +125,6 @@ async function ensureDataTablesLoaded() {
 }
 
 /**
- * Extract SearchBuilder state from URL query parameter.
- *
- * @returns {object|null} Parsed SearchBuilder state or null
- */
-function getSearchBuilderStateFromUrl() {
-    const params = new URLSearchParams(window.location.search);
-    const stateStr = params.get("searchBuilder");
-    if (!stateStr) {
-        return null;
-    }
-    try {
-        return JSON.parse(decodeURIComponent(stateStr));
-    } catch (err) {
-        console.warn("Failed to parse searchBuilder URL state:", err);
-        return null;
-    }
-}
-
-/**
- * Apply SearchBuilder state from URL after SearchBuilder is initialized.
- * Note: SearchBuilder 1.4.2 doesn't have setState(), so we rebuild with saved criteria.
- *
- * @param {object} dt DataTables instance
- * @returns {Promise<void>}
- */
-async function restoreSearchBuilderStateFromUrl(dt) {
-    if (!dt || !dt.searchBuilder) {
-        return;
-    }
-    const state = getSearchBuilderStateFromUrl();
-    if (state && state.criteria && Array.isArray(state.criteria)) {
-        try {
-            // Clear existing criteria by clearing the container
-            const container = dt.searchBuilder.container();
-            if (container) {
-                container.empty();
-            }
-
-            // Rebuild SearchBuilder (this clears the criteria builder UI)
-            dt.searchBuilder.rebuild();
-
-            // Note: Full programmatic restoration of criteria would require
-            // accessing internal SearchBuilder APIs or using StateRestore extension.
-            // For now, the URL is preserved so users can see the filter state was requested,
-            // but criteria won't visually restore until SearchBuilder exposes setState API.
-            console.log("SearchBuilder state in URL:", state);
-            await new Promise((resolve) => setTimeout(resolve, 0));
-        } catch (err) {
-            console.warn(
-                "Failed to restore SearchBuilder state from URL:",
-                err,
-            );
-        }
-    }
-}
-
-/**
  * Copy current SearchBuilder state to clipboard as a shareable URL.
  * Now delegates to the centralized extension.
  *
@@ -206,7 +154,10 @@ function initStatsPage(root = document) {
         initStatsDataTable(activeTable, root);
     }
 
-    if (tables.length > 1 && !statsTabListeners.has(root)) {
+    const tabs = root.querySelectorAll(
+        "[data-bs-toggle='tab'][data-stats-view-tab]",
+    );
+    if (tabs.length > 1 && !statsTabListeners.has(root)) {
         const handleTabShown = (event) => {
             const tab = event.target?.closest?.("[data-bs-toggle='tab']");
             const targetSelector = tab?.getAttribute("data-bs-target");
@@ -214,6 +165,11 @@ function initStatsPage(root = document) {
                 return;
             }
             const panel = root.querySelector(targetSelector);
+            const viewId =
+                tab.dataset.statsViewTab || panel?.dataset.statsPanel;
+            if (viewId) {
+                updateStatsViewUrl(viewId, root.dataset.statsDefaultView);
+            }
             const table = panel?.querySelector(
                 ".stats-results-table[data-ajax-url], #stats-results-table[data-ajax-url]",
             );
@@ -228,6 +184,17 @@ function initStatsPage(root = document) {
     if (cards) {
         initCardHover(cards);
     }
+}
+
+function updateStatsViewUrl(viewId, defaultView) {
+    const url = new URL(window.location.href);
+    if (viewId === defaultView) {
+        url.searchParams.delete("stats_view");
+    } else {
+        url.searchParams.set("stats_view", viewId);
+    }
+
+    window.history.replaceState(window.history.state, "", url);
 }
 
 function isStatsTablePanelActive(table) {
@@ -288,7 +255,12 @@ function initStatsDataTable(table, root = table.ownerDocument) {
             dataSrc: (response) => {
                 setTimeout(() => {
                     if (dt && response && Array.isArray(response.data)) {
-                        applyAvailableStatsColumns(dt, table, response.data, root);
+                        applyAvailableStatsColumns(
+                            dt,
+                            table,
+                            response.data,
+                            root,
+                        );
                     }
                 }, 0);
 
@@ -361,8 +333,13 @@ function applyAvailableStatsColumns(dt, table, rows, root) {
         }
         const hasValue = rows.some((row) => {
             const value = row?.[index];
-            return value !== null && value !== "" && value !== undefined &&
-                value !== "-" && Number.isFinite(Number(value));
+            return (
+                value !== null &&
+                value !== "" &&
+                value !== undefined &&
+                value !== "-" &&
+                Number.isFinite(Number(value))
+            );
         });
         dt.column(index).visible(hasValue, false);
         if (header.dataset.statsAdvancedMetric === "true" && hasValue) {
@@ -460,8 +437,7 @@ function setupStatsSearchBuilderUi(dt, table, root = table.ownerDocument) {
 
     new window.$.fn.dataTable.SearchBuilder(dt, { depthLimit: 2 });
     dt.searchBuilder.container().appendTo(window.$(slot));
-    dt.searchBuilder.rebuild();
-    // URL state restoration is now handled by the global extension
+    initializeSearchBuilderUrlState(dt);
 }
 
 /**
@@ -647,9 +623,7 @@ export {
 function cleanupStatsPage(root = document) {
     root = resolveRoot(root);
     const tables = Array.from(
-        root.querySelectorAll(
-            ".stats-results-table, #stats-results-table",
-        ),
+        root.querySelectorAll(".stats-results-table, #stats-results-table"),
     );
     tables.forEach((table) => {
         cleanupDragScroll(table.closest(".table-responsive"));
