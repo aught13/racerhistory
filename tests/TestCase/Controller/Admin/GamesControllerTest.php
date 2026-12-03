@@ -7,6 +7,7 @@ use App\Test\TestCase\Support\AuthTestTrait;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\TestSuite\IntegrationTestTrait;
 use Cake\TestSuite\TestCase;
+use DateTimeImmutable;
 use Exception;
 
 /**
@@ -228,10 +229,17 @@ class GamesControllerTest extends TestCase
         $this->enableCsrfToken();
         $this->enableSecurityToken();
 
-        $futureDate = date('Y-m-d', strtotime('+30 days'));
+        $today = new DateTimeImmutable('today');
+        $futureDate = $today->modify('+30 days');
+        $seasonsTable = $this->getTableLocator()->get('Seasons');
+        $season = $seasonsTable->get(3);
+        $season->set('start', (int)$today->format('Y'));
+        $season->set('end', (int)$futureDate->format('Y'));
+        $seasonsTable->saveOrFail($season);
+
         $data = [
             'team_season_id' => 2,
-            'game_date' => $futureDate,
+            'game_date' => $futureDate->format('Y-m-d'),
             'game_time' => '18:00',
             'game_type_id' => 1,
             'opponent_id' => 1,

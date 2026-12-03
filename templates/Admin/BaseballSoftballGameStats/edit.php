@@ -31,7 +31,7 @@ $opponentName = (string)($game->opponent?->getMascotDisplayName() ?? 'Opponent')
         </a>
     </div>
 
-    <?= $this->Form->create(null) ?>
+    <?= $this->Form->create(null, ['data-turbo' => 'false']) ?>
         <?= $this->element('Admin/baseball_softball_stats_fields', [
             'inputGroups' => $inputGroups,
             'teamStats' => $teamStats,

@@ -193,7 +193,13 @@ final class BaseballSoftballBoxScoreParser
     private function periodHeader(string $label): ?string
     {
         $normalized = strtolower(trim($label));
-        if (preg_match('/^(\d+)(?:st|nd|rd|th)?$/', $normalized, $matches) === 1) {
+        if (
+            preg_match(
+                '/^(\d+)(?:st|nd|rd|th)?(?:\s+inn(?:n)?ing(?:\s+\d+)?)?$/i',
+                $normalized,
+                $matches,
+            ) === 1
+        ) {
             return (string)(int)$matches[1];
         }
         if (preg_match('/^ot\s*(\d*)$/', $normalized, $matches) === 1) {
@@ -216,8 +222,8 @@ final class BaseballSoftballBoxScoreParser
 
         return match ($normalized) {
             'ab', 'atbats' => 'AB',
-            'r', 'runs' => 'R',
-            'h', 'hits' => 'H',
+            'r', 'runs', 'runsr' => 'R',
+            'h', 'hits', 'hitsh' => 'H',
             '2b', 'doubles' => '2B',
             '3b', 'triples' => '3B',
             'hr', 'homeruns' => 'HR',
@@ -234,7 +240,7 @@ final class BaseballSoftballBoxScoreParser
             'lob', 'leftonbase', 'leftonbases' => 'LOB',
             'ibb', 'intentionalwalks' => 'IBB',
             'dp', 'doubleplays' => 'DP',
-            'e', 'errors' => 'E',
+            'e', 'errors', 'errorse' => 'E',
             'po', 'putouts' => 'PO',
             'a', 'assists' => 'A',
             'pb', 'passedballs' => 'PB',
@@ -296,7 +302,7 @@ final class BaseballSoftballBoxScoreParser
         $teamRows = [];
         $periodScores = [];
         foreach (array_slice($rows, $headerIndex + 1) as $row) {
-            $label = trim((string)($row[0] ?? ''));
+            $label = $this->cleanRepeatedTeamLabel((string)($row[0] ?? ''));
             if ($label === '' || $this->isSummaryLabel($label)) {
                 continue;
             }
@@ -401,7 +407,9 @@ final class BaseballSoftballBoxScoreParser
             }
         }
 
-        return min(1, $fallbackSide);
+        $teamCount = count($teamRows);
+
+        return $teamCount > 0 ? $fallbackSide % $teamCount : 0;
     }
 
     /**
@@ -426,9 +434,26 @@ final class BaseballSoftballBoxScoreParser
      */
     private function normalizeName(string $name): string
     {
+        $name = $this->cleanRepeatedTeamLabel($name);
         $name = preg_replace('/\bst\.?(?=\s|$)/i', 'state', $name) ?? $name;
 
         return strtolower(preg_replace('/[^a-z0-9]+/i', '', $name) ?? '');
+    }
+
+    /**
+     * Remove duplicate team names emitted by linked logo/name cells.
+     *
+     * @param string $label Team label.
+     * @return string
+     */
+    private function cleanRepeatedTeamLabel(string $label): string
+    {
+        $label = trim($label);
+        if (preg_match('/^(.+?)\s*\1$/iu', $label, $matches) === 1) {
+            return trim($matches[1]);
+        }
+
+        return $label;
     }
 
     /**

@@ -53,6 +53,52 @@ HTML;
     }
 
     /**
+     * The current goracers.com box-score table uses descriptive headers and linked names.
+     *
+     * @return void
+     */
+    public function testParsesGoracersScoreboardAndRepeatedTeamLabels(): void
+    {
+        $html = <<<'HTML'
+<html><body>
+<table>
+<thead><tr><th>Team</th><th>1st innning 1</th><th>2nd innning 2</th><th>3rd innning 3</th><th>Runs R</th><th>Hits H</th><th>Errors E</th></tr></thead>
+<tbody>
+<tr><td>OhioOhio</td><td>0</td><td>0</td><td>2</td><td>4</td><td>10</td><td>3</td></tr>
+<tr><td>Murray St.Murray St.</td><td>1</td><td>2</td><td>X</td><td>13</td><td>16</td><td>2</td></tr>
+</tbody>
+</table>
+<table>
+<thead><tr><th>Player</th><th>AB</th><th>R</th><th>H</th><th>RBI</th><th>BB</th><th>SO</th></tr></thead>
+<tbody><tr><td>Totals</td><td>37</td><td>4</td><td>10</td><td>4</td><td>4</td><td>8</td></tr></tbody>
+</table>
+<table>
+<thead><tr><th>Player</th><th>AB</th><th>R</th><th>H</th><th>RBI</th><th>BB</th><th>SO</th></tr></thead>
+<tbody><tr><td>Totals</td><td>40</td><td>13</td><td>16</td><td>13</td><td>8</td><td>7</td></tr></tbody>
+</table>
+<table>
+<thead><tr><th>Pos</th><th>Player</th><th>AB</th><th>R</th><th>H</th><th>RBI</th><th>2B</th><th>3B</th><th>HR</th><th>BB</th></tr></thead>
+<tbody><tr><td>Totals</td><td></td><td>37</td><td>4</td><td>10</td><td>4</td><td>2</td><td>0</td><td>0</td><td>4</td></tr></tbody>
+</table>
+<table>
+<thead><tr><th>Pos</th><th>Player</th><th>AB</th><th>R</th><th>H</th><th>RBI</th><th>2B</th><th>3B</th><th>HR</th><th>BB</th></tr></thead>
+<tbody><tr><td>Totals</td><td></td><td>40</td><td>13</td><td>16</td><td>13</td><td>3</td><td>0</td><td>0</td><td>8</td></tr></tbody>
+</table>
+</body></html>
+HTML;
+        $parsed = (new BaseballSoftballBoxScoreParser())->parseHtml($html);
+
+        $this->assertSame('Ohio', $parsed['teams'][0]['label']);
+        $this->assertSame('Murray St.', $parsed['teams'][1]['label']);
+        $this->assertSame(4, $parsed['teams'][0]['score']);
+        $this->assertSame(13, $parsed['teams'][1]['score']);
+        $this->assertSame(2, $parsed['game_results']['period_scores']['3']['team']);
+        $this->assertSame('X', $parsed['game_results']['period_scores']['3']['opponent']);
+        $this->assertSame(2, $parsed['teams'][0]['stats']['B2']);
+        $this->assertSame(3, $parsed['teams'][1]['stats']['B2']);
+    }
+
+    /**
      * HTML without a score table is rejected.
      *
      * @return void

@@ -85,6 +85,7 @@ class BaseballSoftballStatsControllerTest extends TestCase
         $this->get('/admin/baseball-softball-game-stats/import/1');
         $this->assertResponseOk();
         $this->assertResponseContains('goracers.com box-score URL');
+        $this->assertStringContainsString('data-turbo="false"', (string)$this->_response->getBody());
 
         $this->get('/admin/baseball-softball-game-stats/csv-template/1');
         $this->assertResponseOk();
@@ -137,6 +138,33 @@ class BaseballSoftballStatsControllerTest extends TestCase
         ]);
 
         $this->assertResponseOk();
+        $this->assertStringContainsString('data-turbo="false"', (string)$this->_response->getBody());
         $this->assertResponseContains('Enter a valid goracers.com box-score URL.');
+    }
+
+    /**
+     * Failed import saves render the preview response without Turbo redirect errors.
+     *
+     * @return void
+     */
+    public function testFailedImportSaveReturnsVisibleFormResponse(): void
+    {
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+        $this->post('/admin/baseball-softball-game-stats/import/1', [
+            'intent' => 'save',
+            'source_type' => 'csv',
+            'team' => ['AB' => '10', 'R' => '5'],
+            'opponent' => ['AB' => '8', 'R' => '2'],
+            'game_results' => ['period_1_team' => 'not-a-score'],
+            'game_results_selected' => ['period_1_team' => '1'],
+        ]);
+
+        $this->assertResponseOk();
+        $this->assertResponseContains('Inning scores must be');
+        $this->assertSame(
+            2,
+            substr_count((string)$this->_response->getBody(), 'data-turbo="false"'),
+        );
     }
 }

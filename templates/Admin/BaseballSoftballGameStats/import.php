@@ -50,7 +50,7 @@ $gameResultHelp = static function (string $field): string {
             <h2 class="h5 mb-0">Choose an import source</h2>
         </div>
         <div class="card-body">
-            <?= $this->Form->create(null, ['type' => 'file']) ?>
+            <?= $this->Form->create(null, ['type' => 'file', 'data-turbo' => 'false']) ?>
                 <?= $this->Form->hidden('intent', ['value' => 'preview']) ?>
                 <?= $this->Form->control('source_url', [
                     'type' => 'url',
@@ -141,7 +141,7 @@ $gameResultHelp = static function (string $field): string {
             </div>
         <?php endif; ?>
 
-        <?= $this->Form->create(null) ?>
+        <?= $this->Form->create(null, ['data-turbo' => 'false']) ?>
             <?= $this->Form->hidden('intent', ['value' => 'save']) ?>
             <?= $this->Form->hidden('source_type', ['value' => $sourceType]) ?>
             <?= $this->element('Admin/baseball_softball_stats_fields', [

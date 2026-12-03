@@ -17,7 +17,7 @@ $seasonName = (string)($teamSeason->season->end ?? '');
         <p class="text-muted mb-0"><?= h($teamName) ?> <?= h($seasonName) ?></p>
     </div>
 
-    <?= $this->Form->create(null) ?>
+    <?= $this->Form->create(null, ['data-turbo' => 'false']) ?>
         <?= $this->element('Admin/baseball_softball_stats_fields', [
             'inputGroups' => $inputGroups,
             'teamStats' => $teamStats,
