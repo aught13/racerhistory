@@ -17,6 +17,7 @@ use Cake\Http\Response;
 use Cake\Http\ServerRequest;
 use Cake\Log\Log;
 use InvalidArgumentException;
+use JsonException;
 use Laminas\Diactoros\UploadedFile;
 use Psr\Http\Message\UploadedFileInterface;
 use Throwable;
@@ -547,24 +548,77 @@ class ImagesController extends AppController
     }
 
     /**
-     * Add selected existing tags to multiple images without replacing current tags.
+     * Add tags to selected images or render a per-image conflict resolution step.
      */
-    public function bulkTags(): Response
+    public function bulkTags(): ?Response
     {
         $request = $this->getRequest();
         $request->allowMethod(['post']);
 
-        $data = (array)$request->getData();
-        $rawImageIds = $data['image_ids'] ?? null;
-        $imageIds = is_string($rawImageIds) ? explode(',', $rawImageIds) : [];
-        unset($data['image_ids']);
+        $submitted = (array)$request->getData();
+        $rawImageIds = $submitted['image_ids'] ?? null;
+        $imageIdValue = is_string($rawImageIds) ? $rawImageIds : '';
+        $imageIds = $imageIdValue !== '' ? explode(',', $imageIdValue) : [];
+        $confirmConflicts = (string)($submitted['confirm_conflicts'] ?? '') === '1';
+        $resolutions = $submitted['resolutions'] ?? [];
+        if (!is_array($resolutions)) {
+            $resolutions = [];
+        }
+        unset($submitted['image_ids'], $submitted['confirm_conflicts'], $submitted['resolutions']);
 
         try {
+            if ($confirmConflicts) {
+                $rawTagData = $submitted['tag_data'] ?? null;
+                unset($submitted['tag_data']);
+                if (!is_string($rawTagData)) {
+                    throw new InvalidArgumentException('The tag selection could not be restored. Please try again.');
+                }
+                $tagData = json_decode($rawTagData, true, 512, JSON_THROW_ON_ERROR);
+                if (!is_array($tagData)) {
+                    throw new InvalidArgumentException('The tag selection could not be restored. Please try again.');
+                }
+            } else {
+                $tagFields = [
+                    'person_select',
+                    'team_select',
+                    'teamseason_select',
+                    'game_select',
+                    'site_select',
+                    'opponent_select',
+                    'sport_select',
+                    'roster_select',
+                    'tags',
+                    'preset_tags',
+                ];
+                $tagData = array_intersect_key($submitted, array_flip($tagFields));
+
+                $conflicts = $this->imagesAdminService->getBulkTagConflicts(
+                    $imageIds,
+                    $tagData,
+                    $request->getAttribute('identity'),
+                );
+                if ($conflicts !== []) {
+                    $tagDataJson = json_encode(
+                        $tagData,
+                        JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT,
+                    );
+                    $this->set(compact('conflicts', 'tagDataJson', 'imageIdValue'));
+                    $this->viewBuilder()->setTemplate('bulk_tag_conflicts');
+
+                    return null;
+                }
+            }
+
             $updatedCount = $this->imagesAdminService->applyTagsToImages(
                 $imageIds,
-                $data,
+                $tagData,
                 $request->getAttribute('identity'),
+                $resolutions,
             );
+        } catch (JsonException) {
+            $this->Flash->error('The tag selection could not be restored. Please try again.');
+
+            return $this->redirect(['action' => 'index']);
         } catch (InvalidArgumentException $exception) {
             $this->Flash->error($exception->getMessage());
 

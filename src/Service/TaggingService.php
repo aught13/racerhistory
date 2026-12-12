@@ -95,7 +95,7 @@ class TaggingService
      *
      * @param int $subjectId Subject entity primary key.
      * @param array $tags Normalized tags to attach.
-     * @param array{skipExistingCheck?:bool,skipMatchingNames?:bool} $options Additional attachment flags.
+     * @param array{skipExistingCheck?:bool} $options Additional attachment flags.
      * @return array Slugs of tags that were attached.
      */
     public function attachTags(int $subjectId, array $tags, array $options = []): array
@@ -104,18 +104,12 @@ class TaggingService
         $association = $this->associationName;
         $entity = $table->get($subjectId, contain: [$association]);
         $existingTagIds = [];
-        $existingTagNames = [];
         $existingTags = $entity->get(Inflector::underscore($association));
         if (is_iterable($existingTags)) {
             foreach ($existingTags as $tag) {
                 $tagId = (int)($tag->get('id') ?? 0);
                 if ($tagId > 0) {
                     $existingTagIds[] = $tagId;
-                }
-
-                $tagName = trim((string)($tag->get('name') ?? ''));
-                if ($tagName !== '') {
-                    $existingTagNames[strtolower($tagName)] = true;
                 }
             }
         }
@@ -124,15 +118,10 @@ class TaggingService
         $applied = [];
         $link = [];
         $skipExistingCheck = (bool)($options['skipExistingCheck'] ?? false);
-        $skipMatchingNames = (bool)($options['skipMatchingNames'] ?? false);
 
         foreach ($this->normalizeTags($tags) as $tag) {
             $slug = $tag['slug'];
             $name = $tag['name'];
-            $nameKey = strtolower(trim($name));
-            if ($skipMatchingNames && $nameKey !== '' && isset($existingTagNames[$nameKey])) {
-                continue;
-            }
 
             $existing = $tagsTable->find()->where(['slug' => $slug])->first();
             if (!$existing) {
@@ -167,9 +156,6 @@ class TaggingService
                 $link[] = $existing;
             }
             $applied[] = (string)($existing->get('slug') ?? '');
-            if ($skipMatchingNames && $nameKey !== '') {
-                $existingTagNames[$nameKey] = true;
-            }
         }
 
         if ($link) {
@@ -177,6 +163,45 @@ class TaggingService
         }
 
         return array_values(array_unique($applied));
+    }
+
+    /**
+     * Remove selected tag links from a subject without replacing its other tags.
+     *
+     * @param int $subjectId Subject entity primary key.
+     * @param array<int,string> $slugs Tag slugs to unlink.
+     * @return void
+     */
+    public function removeTagsBySlugs(int $subjectId, array $slugs): void
+    {
+        $slugs = array_values(array_unique(array_filter($slugs, static fn(string $slug): bool => $slug !== '')));
+        if ($slugs === []) {
+            return;
+        }
+
+        if (!$this->subjectTable->associations()->has($this->associationName)) {
+            return;
+        }
+        $association = $this->subjectTable->associations()->get($this->associationName);
+        if (!$association instanceof BelongsToMany) {
+            return;
+        }
+
+        $entity = $this->subjectTable->get($subjectId, contain: [$this->associationName]);
+        $attachedTags = $entity->get(Inflector::underscore($this->associationName));
+        if (!is_iterable($attachedTags)) {
+            return;
+        }
+
+        $tagsToUnlink = [];
+        foreach ($attachedTags as $tag) {
+            if (in_array((string)($tag->get('slug') ?? ''), $slugs, true)) {
+                $tagsToUnlink[] = $tag;
+            }
+        }
+        if ($tagsToUnlink !== []) {
+            $this->subjectTable->{$this->associationName}->unlink($entity, $tagsToUnlink);
+        }
     }
 
     /**
@@ -615,10 +640,10 @@ class TaggingService
     /**
      * Ensure tags contain both slug and human label.
      *
-     * @param array $tags Raw tag inputs (strings or arrays).
-     * @return array Normalized tags with slug/name pairs.
+     * @param array<int,mixed> $tags Raw tag inputs (strings or arrays).
+     * @return array<int,array{slug:string,name:string}> Normalized tags.
      */
-    private function normalizeTags(array $tags): array
+    public function normalizeTags(array $tags): array
     {
         $normalized = [];
         foreach ($tags as $tag) {

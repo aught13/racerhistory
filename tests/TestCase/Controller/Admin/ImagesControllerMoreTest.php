@@ -417,6 +417,7 @@ class ImagesControllerMoreTest extends TestCase
         $this->assertResponseContains('name="teamseason_select"');
         $this->assertResponseContains('name="tags"');
         $this->assertResponseContains('existing tags are kept');
+        $this->assertResponseContains('Roster entries cannot be bulk tagged.');
     }
 
     /**
@@ -448,6 +449,45 @@ class ImagesControllerMoreTest extends TestCase
 
         $this->assertEqualsCanonicalizing(['person-1', 'roster', 'teamseason-1'], $imageOneSlugs);
         $this->assertEqualsCanonicalizing(['person-1', 'teamseason-1'], $imageTwoSlugs);
+    }
+
+    /**
+     * The conflict step resolves a team tag independently for each image.
+     */
+    public function testBulkTagsRendersAndAppliesPerImageConflictResolution(): void
+    {
+        $this->mockIdentity();
+        $this->enableRetainFlashMessages();
+
+        $tags = $this->getTableLocator()->get('ImageTags');
+        $existingTag = $tags->newEntity(['name' => 'Old Team', 'slug' => 'team-999']);
+        $tags->saveOrFail($existingTag);
+        $images = $this->getTableLocator()->get('Images');
+        $images->ImageTags->link($images->get(1), [$existingTag]);
+
+        $this->post('/admin/images/bulk-tags', [
+            'image_ids' => '1',
+            'team_select' => '1',
+        ]);
+
+        $this->assertResponseOk();
+        $this->assertResponseContains('Resolve image tag conflicts');
+        $this->assertResponseContains('Old Team');
+        $this->assertResponseContains('resolutions[1][team]');
+
+        $this->post('/admin/images/bulk-tags', [
+            'image_ids' => '1',
+            'confirm_conflicts' => '1',
+            'tag_data' => json_encode(['team_select' => '1'], JSON_THROW_ON_ERROR),
+            'resolutions' => [1 => ['team' => 'update']],
+        ]);
+
+        $this->assertRedirectContains('/admin/images');
+        $this->assertFlashMessageContains('Existing tags were preserved.');
+        $image = $images->get(1, contain: ['ImageTags']);
+        $slugs = array_map(static fn($tag): string => (string)$tag->slug, $image->image_tags ?? []);
+        $this->assertNotContains('team-999', $slugs);
+        $this->assertContains('team-1', $slugs);
     }
 
     /**

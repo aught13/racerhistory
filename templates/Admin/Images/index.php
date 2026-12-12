@@ -54,6 +54,7 @@ $bulkTagsUrl = $this->Url->build(['prefix' => 'Admin', 'controller' => 'Images',
                         'currentTags' => [],
                         'tagString' => '',
                         'idPrefix' => 'bulk-tags',
+                        'showRoster' => false,
                         'showTeamId' => true,
                     ]) ?>
                 </div>
