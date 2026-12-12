@@ -9,6 +9,7 @@ use App\Model\Table\BlogPostsTable;
 use Cake\Http\ServerRequest;
 use Cake\ORM\Association\BelongsToMany;
 use Cake\ORM\Table;
+use Cake\Utility\Inflector;
 use Cake\Utility\Text;
 use LogicException;
 
@@ -94,7 +95,7 @@ class TaggingService
      *
      * @param int $subjectId Subject entity primary key.
      * @param array $tags Normalized tags to attach.
-     * @param array $options Additional flags such as skipExistingCheck.
+     * @param array{skipExistingCheck?:bool,skipMatchingNames?:bool} $options Additional attachment flags.
      * @return array Slugs of tags that were attached.
      */
     public function attachTags(int $subjectId, array $tags, array $options = []): array
@@ -103,10 +104,19 @@ class TaggingService
         $association = $this->associationName;
         $entity = $table->get($subjectId, contain: [$association]);
         $existingTagIds = [];
-        foreach ($entity->{$association} ?? [] as $tag) {
-            $tagId = (int)($tag->get('id') ?? 0);
-            if ($tagId > 0) {
-                $existingTagIds[] = $tagId;
+        $existingTagNames = [];
+        $existingTags = $entity->get(Inflector::underscore($association));
+        if (is_iterable($existingTags)) {
+            foreach ($existingTags as $tag) {
+                $tagId = (int)($tag->get('id') ?? 0);
+                if ($tagId > 0) {
+                    $existingTagIds[] = $tagId;
+                }
+
+                $tagName = trim((string)($tag->get('name') ?? ''));
+                if ($tagName !== '') {
+                    $existingTagNames[strtolower($tagName)] = true;
+                }
             }
         }
 
@@ -114,10 +124,15 @@ class TaggingService
         $applied = [];
         $link = [];
         $skipExistingCheck = (bool)($options['skipExistingCheck'] ?? false);
+        $skipMatchingNames = (bool)($options['skipMatchingNames'] ?? false);
 
         foreach ($this->normalizeTags($tags) as $tag) {
             $slug = $tag['slug'];
             $name = $tag['name'];
+            $nameKey = strtolower(trim($name));
+            if ($skipMatchingNames && $nameKey !== '' && isset($existingTagNames[$nameKey])) {
+                continue;
+            }
 
             $existing = $tagsTable->find()->where(['slug' => $slug])->first();
             if (!$existing) {
@@ -152,6 +167,9 @@ class TaggingService
                 $link[] = $existing;
             }
             $applied[] = (string)($existing->get('slug') ?? '');
+            if ($skipMatchingNames && $nameKey !== '') {
+                $existingTagNames[$nameKey] = true;
+            }
         }
 
         if ($link) {
@@ -614,10 +632,10 @@ class TaggingService
                 }
                 $slug = Text::slug($name) ?: strtolower($name);
             }
-            $normalized[] = ['slug' => $slug, 'name' => $name];
+            $normalized[$slug] = ['slug' => $slug, 'name' => $name];
         }
 
-        return $normalized;
+        return array_values($normalized);
     }
 
     /**

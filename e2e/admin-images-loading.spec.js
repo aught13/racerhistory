@@ -82,6 +82,54 @@ test.describe("Admin image pages first-load behavior", () => {
         await expect(page.locator("#fileList")).toContainText("second.png");
     });
 
+    test("selecting an image updates the bulk tagging form", async ({ page }) => {
+        const imageId = await getFirstImageId(page);
+        test.skip(imageId === null, "No images available in this environment");
+
+        const imageCheckbox = page.locator(
+            `.js-admin-image-select[value="${imageId}"]`,
+        );
+        await expect(imageCheckbox).toBeVisible();
+        await imageCheckbox.check();
+
+        await expect(
+            page.locator('[data-admin-index-table-target="selectedCount"]'),
+        ).toHaveText("1 image selected");
+        await expect(
+            page.locator('[data-admin-index-table-target="selectedImageIds"]'),
+        ).not.toHaveValue("");
+
+        await page.locator('textarea[name="tags"]').fill("bulk-selection-check");
+        const applyButton = page.locator(
+            '[data-admin-index-table-target="bulkTagButton"]',
+        );
+        await expect(applyButton).toBeEnabled();
+
+        await page
+            .locator('[data-admin-index-table-target="clearSelectionButton"]')
+            .click();
+        await expect(
+            page.locator('[data-admin-index-table-target="selectedCount"]'),
+        ).toHaveText("0 images selected");
+        await expect(
+            page.locator('[data-admin-index-table-target="selectedImageIds"]'),
+        ).toHaveValue("");
+        await expect(imageCheckbox).not.toBeChecked();
+        await expect(applyButton).toBeDisabled();
+
+        await imageCheckbox.check();
+        await page.locator('textarea[name="tags"]').fill("bulk-selection-check");
+        await expect(applyButton).toBeEnabled();
+        await applyButton.click();
+
+        await expect(page).toHaveURL(/\/admin\/images$/);
+        await expect(
+            page.getByText(
+                "Applied selected tags to 1 image(s). Existing tags were preserved.",
+            ),
+        ).toBeVisible();
+    });
+
     test("crop thumb tools initialize on first load", async ({ page }) => {
         test.setTimeout(60000);
         const imageId = await getFirstImageId(page);

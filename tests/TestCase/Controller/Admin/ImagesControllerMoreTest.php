@@ -400,6 +400,75 @@ class ImagesControllerMoreTest extends TestCase
     }
 
     /**
+     * The image index exposes the bulk-tag controls and tag column.
+     */
+    public function testIndexRendersBulkTagControlsAndTagsColumn(): void
+    {
+        $this->mockIdentity();
+
+        $this->get('/admin/images');
+
+        $this->assertResponseOk();
+        $this->assertResponseContains('<th>Tags</th>');
+        $this->assertResponseContains('data-admin-index-table-target="selectedImageIds"');
+        $this->assertResponseContains('data-admin-index-table-target="tagForm"');
+        $this->assertResponseContains('data-controller="tag-selection"');
+        $this->assertResponseContains('name="team_select"');
+        $this->assertResponseContains('name="teamseason_select"');
+        $this->assertResponseContains('name="tags"');
+        $this->assertResponseContains('existing tags are kept');
+    }
+
+    /**
+     * Bulk tagging adds missing tags while retaining current tags and associations.
+     */
+    public function testBulkTagsPreservesExistingTagsAndIsIdempotent(): void
+    {
+        $this->mockIdentity();
+        $this->enableRetainFlashMessages();
+
+        $payload = [
+            'image_ids' => '1,2',
+            'person_select' => ['1'],
+            'teamseason_select' => '1',
+        ];
+        $this->post('/admin/images/bulk-tags', $payload);
+
+        $this->assertRedirectContains('/admin/images');
+        $this->assertFlashMessageContains('Existing tags were preserved.');
+
+        $this->post('/admin/images/bulk-tags', $payload);
+        $this->assertRedirectContains('/admin/images');
+
+        $images = $this->getTableLocator()->get('Images');
+        $imageOne = $images->get(1, contain: ['ImageTags']);
+        $imageTwo = $images->get(2, contain: ['ImageTags']);
+        $imageOneSlugs = array_map(fn($tag) => $tag->slug, $imageOne->image_tags ?? []);
+        $imageTwoSlugs = array_map(fn($tag) => $tag->slug, $imageTwo->image_tags ?? []);
+
+        $this->assertEqualsCanonicalizing(['person-1', 'roster', 'teamseason-1'], $imageOneSlugs);
+        $this->assertEqualsCanonicalizing(['person-1', 'teamseason-1'], $imageTwoSlugs);
+    }
+
+    /**
+     * An empty bulk selection is reported instead of looking like a successful update.
+     */
+    public function testBulkTagsReportsEmptySelection(): void
+    {
+        $this->mockIdentity();
+        $this->enableRetainFlashMessages();
+
+        $this->post('/admin/images/bulk-tags', [
+            'image_ids' => '',
+            'person_select' => [],
+            'tags' => '',
+        ]);
+
+        $this->assertRedirectContains('/admin/images');
+        $this->assertFlashMessage('Select at least one image.');
+    }
+
+    /**
      * Tests bulk delete deletes one image.
      */
     public function testBulkDeleteDeletesOneImage(): void

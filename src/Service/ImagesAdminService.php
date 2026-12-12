@@ -11,6 +11,7 @@ use Cake\I18n\Number;
 use Cake\Log\Log;
 use Cake\ORM\Query\SelectQuery as OrmSelectQuery;
 use Cake\Utility\Text;
+use InvalidArgumentException;
 
 /**
  * ImagesAdminService
@@ -155,6 +156,7 @@ class ImagesAdminService
         $filtered = (int)(clone $query)->count();
 
         $rows = $query
+            ->contain(['ImageTags'])
             ->order([$sortField => $orderDir])
             ->offset($start)
             ->limit($length)
@@ -184,11 +186,49 @@ class ImagesAdminService
             $status = (string)($rowData['status'] ?? 'unknown');
             $statusClass = strtolower($status) === 'active' ? 'bg-success' : 'bg-secondary';
 
+            $tagLabels = [];
+            $imageTags = $rowData['image_tags'] ?? [];
+            if (is_array($imageTags)) {
+                foreach ($imageTags as $imageTag) {
+                    if (!is_array($imageTag)) {
+                        continue;
+                    }
+
+                    $slug = trim((string)($imageTag['slug'] ?? ''));
+                    $label = trim((string)($imageTag['name'] ?? ''));
+                    if ($label === '') {
+                        $label = $slug;
+                    }
+                    if ($label !== '') {
+                        $tagLabels[$slug !== '' ? $slug : $label] = $label;
+                    }
+                }
+            }
+            ksort($tagLabels);
+
+            $tagBadges = [];
+            foreach ($tagLabels as $slug => $label) {
+                $tagBadges[] = sprintf(
+                    '<span class="badge bg-light text-dark border me-1 mb-1" title="%s">%s</span>',
+                    $this->escapeHtml((string)$slug),
+                    $this->escapeHtml($label),
+                );
+            }
+            $tagsHtml = $tagBadges !== []
+                ? implode(' ', $tagBadges)
+                : '<span class="text-muted">No tags</span>';
+
             $thumbUrl = '/img/storage/' . $path . '/' . $thumbData;
             $editUrl = '/admin/images/edit/' . $id;
 
             $data[] = [
                 'id' => $id,
+                'select' => sprintf(
+                    '<input type="checkbox" class="form-check-input js-admin-image-select" ' .
+                    'value="%d" aria-label="Select image #%d">',
+                    $id,
+                    $id,
+                ),
                 'preview' => sprintf(
                     '<img src="%s" alt="" ' .
                     'class="img-thumbnail js-admin-image-thumb" width="60" height="60" ' .
@@ -197,6 +237,7 @@ class ImagesAdminService
                     $this->escapeHtml($thumbUrl),
                 ),
                 'original_name' => $this->escapeHtml($name),
+                'tags' => $tagsHtml,
                 'mime' => '<code>' . $this->escapeHtml($mime) . '</code>',
                 'size' => $this->escapeHtml((string)Number::toReadableSize($byteSize)),
                 'dimensions' => $this->escapeHtml($dimensions),
@@ -256,21 +297,29 @@ class ImagesAdminService
      */
     public function getBulkUploadFormData(): array
     {
-        $teamSeasonLabels = $this->teamSeasonService->getTeamSeasonsForSelect();
-        $gameLabels = $this->gameService->getRecentGamesForSelect(200);
-        $siteLabels = $this->siteService->getSitesForSelect();
-        $opponents = $this->opponentService->getOpponentsForSelect();
-        $teams = $this->teamService->getTeamsForSelect();
-        $sports = $this->getSportsForSelect();
+        $tagSelectionData = $this->getTagSelectionData();
 
-        return compact(
-            'teamSeasonLabels',
-            'gameLabels',
-            'siteLabels',
-            'opponents',
-            'teams',
-            'sports',
-        );
+        return [
+            'teamSeasonLabels' => $tagSelectionData['teamSeasons'],
+            'gameLabels' => $tagSelectionData['games'],
+            'siteLabels' => $tagSelectionData['sites'],
+            'opponents' => $tagSelectionData['opponents'],
+            'teams' => $tagSelectionData['teams'],
+            'sports' => $tagSelectionData['sports'],
+        ];
+    }
+
+    /**
+     * Build the data required by the shared image-tag selection form.
+     *
+     * @return array<string,mixed>
+     */
+    public function getBulkTagFormData(): array
+    {
+        return $this->getTagSelectionData() + [
+            'currentTags' => [],
+            'tagString' => '',
+        ];
     }
 
     /**
@@ -425,29 +474,13 @@ class ImagesAdminService
     public function getTagsPageData(int $id, mixed $identity = null): array
     {
         $image = $this->getImageWithTags($id, $identity, 'update');
-
-        $teams = $this->teamService->getTeamsForSelect();
-        $teamSeasons = $this->teamSeasonService->getTeamSeasonsForSelect();
-        $games = $this->gameService->getRecentGamesForSelect(200);
-        $sites = $this->siteService->getSitesForSelect();
-        $opponents = $this->opponentService->getOpponentsForSelect();
-        $sports = $this->getSportsForSelect();
-
         $ui = $this->imageTagUiService->formatTagsForUi($image->image_tags ?? []);
         $currentTags = $ui['currentTags'];
         $tagString = $ui['tagString'];
 
-        return compact(
-            'image',
-            'currentTags',
-            'teams',
-            'teamSeasons',
-            'games',
-            'sites',
-            'opponents',
-            'sports',
-            'tagString',
-        );
+        return ['image' => $image, 'currentTags' => $currentTags]
+            + $this->getTagSelectionData()
+            + ['tagString' => $tagString];
     }
 
     /**
@@ -464,6 +497,23 @@ class ImagesAdminService
         }
 
         return $sports;
+    }
+
+    /**
+     * Load the shared entity-selection options used by image tagging forms.
+     *
+     * @return array<string,mixed>
+     */
+    private function getTagSelectionData(): array
+    {
+        return [
+            'teams' => $this->teamService->getTeamsForSelect(),
+            'teamSeasons' => $this->teamSeasonService->getTeamSeasonsForSelect(),
+            'games' => $this->gameService->getRecentGamesForSelect(200),
+            'sites' => $this->siteService->getSitesForSelect(),
+            'opponents' => $this->opponentService->getOpponentsForSelect(),
+            'sports' => $this->getSportsForSelect(),
+        ];
     }
 
     /**
@@ -526,6 +576,57 @@ class ImagesAdminService
             $existingTagCount,
             count($appliedTags),
         ));
+    }
+
+    /**
+     * Add existing tags to multiple images without replacing any current tags.
+     *
+     * @param array<int,mixed> $imageIds Image IDs selected for the action.
+     * @param array<string,mixed> $data Tag-selection form data.
+     * @param mixed $identity Current authenticated identity.
+     * @return int Number of images processed.
+     */
+    public function applyTagsToImages(array $imageIds, array $data, mixed $identity = null): int
+    {
+        $imageIds = $this->normalizePositiveIdList($imageIds, 'image');
+        if ($imageIds === []) {
+            throw new InvalidArgumentException('Select at least one image.');
+        }
+
+        $tagging = $this->taggingServiceFactory->forImages();
+        $tags = $tagging->buildTagsFromData($data);
+        if ($tags === []) {
+            throw new InvalidArgumentException('Select at least one tag to add.');
+        }
+
+        $allowedImageQuery = $this->applyScope(
+            $identity,
+            'update',
+            $this->imagesTable->find(),
+            'Images',
+        )
+            ->select(['id'])
+            ->where(['Images.id IN' => $imageIds]);
+        $allowedImageIds = [];
+        foreach ($allowedImageQuery->all() as $image) {
+            $allowedId = (int)($image->get('id') ?? 0);
+            if ($allowedId > 0) {
+                $allowedImageIds[] = $allowedId;
+            }
+        }
+        if (count($allowedImageIds) !== count($imageIds)) {
+            throw new RecordNotFoundException('One or more selected images could not be found or accessed.');
+        }
+
+        return $this->imagesTable->getConnection()->transactional(
+            function () use ($imageIds, $tags, $tagging): int {
+                foreach ($imageIds as $imageId) {
+                    $tagging->attachTags($imageId, $tags, ['skipMatchingNames' => true]);
+                }
+
+                return count($imageIds);
+            },
+        );
     }
 
     /**
@@ -678,6 +779,37 @@ class ImagesAdminService
         }
 
         return $image;
+    }
+
+    /**
+     * Normalize ID values into unique positive integers.
+     *
+     * @param array<int,mixed> $values Submitted ID values.
+     * @param string $label Input name for validation messages.
+     * @return array<int,int>
+     */
+    private function normalizePositiveIdList(array $values, string $label): array
+    {
+        $ids = [];
+        foreach ($values as $value) {
+            if (!is_int($value) && !is_string($value)) {
+                throw new InvalidArgumentException(ucfirst($label) . ' IDs must be positive integers.');
+            }
+
+            $rawId = trim((string)$value);
+            if ($rawId === '') {
+                continue;
+            }
+
+            $id = filter_var($rawId, FILTER_VALIDATE_INT);
+            if (!is_int($id) || $id <= 0) {
+                throw new InvalidArgumentException(ucfirst($label) . ' IDs must be positive integers.');
+            }
+
+            $ids[$id] = $id;
+        }
+
+        return array_values($ids);
     }
 
     /**

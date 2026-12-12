@@ -26,6 +26,7 @@ use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\Log\Log;
 use Cake\ORM\TableRegistry;
 use Cake\TestSuite\TestCase;
+use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use Stringable;
 
@@ -274,6 +275,181 @@ class ImagesAdminServiceTest extends TestCase
         $this->assertNotEmpty($response['data']);
         $this->assertStringContainsString('<img', $response['data'][0]['preview']);
         $this->assertStringContainsString('Edit', $response['data'][0]['actions']);
+    }
+
+    /**
+     * The image list exposes selectable rows and safely escaped tag labels.
+     */
+    public function testBuildIndexDataTablesResponseIncludesImageTags(): void
+    {
+        $imagesTable = TableRegistry::getTableLocator()->get('Images');
+        $tagsTable = TableRegistry::getTableLocator()->get('ImageTags');
+        $tag = $tagsTable->newEntity([
+            'name' => '<img src=x onerror=alert(1)>',
+            'slug' => 'unsafe-tag',
+        ]);
+        $tagsTable->saveOrFail($tag);
+        $imagesTable->ImageTags->link($imagesTable->get(1), [$tag]);
+
+        $response = $this->service->buildIndexDataTablesResponse([
+            'searchValue' => 'seed.png',
+            'orderDir' => 'asc',
+            'orderColumn' => 'id',
+        ], [
+            'id' => 1,
+            'role' => 'admin',
+            'role_id' => 1,
+            'status' => 'active',
+            'active' => true,
+        ]);
+
+        $this->assertCount(1, $response['data']);
+        $row = $response['data'][0];
+        $this->assertSame(1, $row['id']);
+        $this->assertStringContainsString('js-admin-image-select', $row['select']);
+        $this->assertStringContainsString('value="1"', $row['select']);
+        $this->assertStringContainsString('&lt;img', $row['tags']);
+        $this->assertStringNotContainsString('<img src=x', $row['tags']);
+    }
+
+    /**
+     * Existing tags are preserved and repeated bulk application stays idempotent.
+     */
+    public function testApplyTagsToImagesPreservesExistingTagsAndAvoidsDuplicates(): void
+    {
+        $adminIdentity = [
+            'id' => 1,
+            'role' => 'admin',
+            'role_id' => 1,
+            'status' => 'active',
+            'active' => true,
+        ];
+
+        $this->assertSame(2, $this->service->applyTagsToImages(
+            [1, '1', '', 2],
+            [
+                'person_select' => [1],
+                'teamseason_select' => 1,
+            ],
+            $adminIdentity,
+        ));
+        $this->assertSame(2, $this->service->applyTagsToImages(
+            [1, 2],
+            [
+                'person_select' => [1],
+                'teamseason_select' => 1,
+            ],
+            $adminIdentity,
+        ));
+
+        $imagesTable = TableRegistry::getTableLocator()->get('Images');
+        $imageOne = $imagesTable->get(1, contain: ['ImageTags']);
+        $imageTwo = $imagesTable->get(2, contain: ['ImageTags']);
+        $imageOneSlugs = array_map(static fn($tag): string => (string)$tag->slug, $imageOne->image_tags);
+        $imageTwoSlugs = array_map(static fn($tag): string => (string)$tag->slug, $imageTwo->image_tags);
+
+        $this->assertEqualsCanonicalizing(['person-1', 'roster', 'teamseason-1'], $imageOneSlugs);
+        $this->assertEqualsCanonicalizing(['person-1', 'teamseason-1'], $imageTwoSlugs);
+    }
+
+    /**
+     * Bulk tagging skips an entity tag whose display name is already attached under another slug.
+     */
+    public function testApplyTagsToImagesSkipsAnExistingMatchingDisplayName(): void
+    {
+        $adminIdentity = [
+            'id' => 1,
+            'role' => 'admin',
+            'role_id' => 1,
+            'status' => 'active',
+            'active' => true,
+        ];
+        $displayName = (new TeamSeasonService())->getDisplayLabel(1);
+        $tagsTable = TableRegistry::getTableLocator()->get('ImageTags');
+        $existingTag = $tagsTable->newEntity([
+            'name' => $displayName,
+            'slug' => 'teamseason-999',
+        ]);
+        $tagsTable->saveOrFail($existingTag);
+        $imagesTable = TableRegistry::getTableLocator()->get('Images');
+        $imagesTable->ImageTags->link($imagesTable->get(2), [$existingTag]);
+
+        $this->assertSame(1, $this->service->applyTagsToImages(
+            [2],
+            ['teamseason_select' => 1],
+            $adminIdentity,
+        ));
+
+        $image = $imagesTable->get(2, contain: ['ImageTags']);
+        $this->assertCount(1, $image->image_tags);
+        $this->assertSame('teamseason-999', (string)$image->image_tags[0]->slug);
+    }
+
+    /**
+     * Invalid IDs are rejected before any image can be changed.
+     */
+    public function testApplyTagsToImagesRejectsInvalidIds(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->service->applyTagsToImages([1, 'not-an-id'], ['teamseason_select' => 1], [
+            'id' => 1,
+            'role' => 'admin',
+            'role_id' => 1,
+            'status' => 'active',
+            'active' => true,
+        ]);
+    }
+
+    /**
+     * A missing tag prevents the entire bulk operation from changing images.
+     */
+    public function testApplyTagsToImagesRejectsEmptyTagSelection(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->service->applyTagsToImages([1], [], [
+            'id' => 1,
+            'role' => 'admin',
+            'role_id' => 1,
+            'status' => 'active',
+            'active' => true,
+        ]);
+    }
+
+    /**
+     * A selection containing an image outside the identity scope is rejected as a whole.
+     */
+    public function testApplyTagsToImagesEnforcesUpdateScopeForEveryImage(): void
+    {
+        try {
+            $this->service->applyTagsToImages([1, 2], ['teamseason_select' => 1], [
+                'id' => 3,
+                'role' => 'blogger',
+                'role_id' => 2,
+                'status' => 'active',
+                'active' => true,
+            ]);
+            $this->fail('Expected an inaccessible image to reject the bulk operation.');
+        } catch (RecordNotFoundException) {
+            $image = TableRegistry::getTableLocator()->get('Images')->get(2, contain: ['ImageTags']);
+            $this->assertSame([], $image->image_tags);
+        }
+    }
+
+    /**
+     * The bulk form receives the same selector data as individual image tagging.
+     */
+    public function testGetBulkTagFormData(): void
+    {
+        $data = $this->service->getBulkTagFormData();
+
+        $this->assertNotEmpty($data['teams']);
+        $this->assertNotEmpty($data['teamSeasons']);
+        $this->assertNotEmpty($data['games']);
+        $this->assertArrayHasKey('sites', $data);
+        $this->assertArrayHasKey('opponents', $data);
+        $this->assertNotEmpty($data['sports']);
+        $this->assertSame([], $data['currentTags']);
+        $this->assertSame('', $data['tagString']);
     }
 
     /**

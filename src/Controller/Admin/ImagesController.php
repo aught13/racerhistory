@@ -12,9 +12,11 @@ use App\Service\PersonService;
 use App\Service\TaggingServiceFactory;
 use App\Service\TeamSeasonRosterService;
 use Cake\Controller\ComponentRegistry;
+use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\Http\Response;
 use Cake\Http\ServerRequest;
 use Cake\Log\Log;
+use InvalidArgumentException;
 use Laminas\Diactoros\UploadedFile;
 use Psr\Http\Message\UploadedFileInterface;
 use Throwable;
@@ -234,6 +236,7 @@ class ImagesController extends AppController
             'imageCount',
             $this->imagesAdminService->getTotalCount($this->getRequest()->getAttribute('identity')),
         );
+        $this->set($this->imagesAdminService->getBulkTagFormData());
         // Let Cake render the template normally (no explicit return of Response which caused blank output)
     }
 
@@ -539,6 +542,43 @@ class ImagesController extends AppController
         $deleted = (int)($result['deleted'] ?? 0);
 
         $this->Flash->success("Deleted {$deleted} image(s)");
+
+        return $this->redirect(['action' => 'index']);
+    }
+
+    /**
+     * Add selected existing tags to multiple images without replacing current tags.
+     */
+    public function bulkTags(): Response
+    {
+        $request = $this->getRequest();
+        $request->allowMethod(['post']);
+
+        $data = (array)$request->getData();
+        $rawImageIds = $data['image_ids'] ?? null;
+        $imageIds = is_string($rawImageIds) ? explode(',', $rawImageIds) : [];
+        unset($data['image_ids']);
+
+        try {
+            $updatedCount = $this->imagesAdminService->applyTagsToImages(
+                $imageIds,
+                $data,
+                $request->getAttribute('identity'),
+            );
+        } catch (InvalidArgumentException $exception) {
+            $this->Flash->error($exception->getMessage());
+
+            return $this->redirect(['action' => 'index']);
+        } catch (RecordNotFoundException) {
+            $this->Flash->error('One or more selected images or tags are unavailable. No tags were changed.');
+
+            return $this->redirect(['action' => 'index']);
+        }
+
+        $this->Flash->success(sprintf(
+            'Applied selected tags to %d image(s). Existing tags were preserved.',
+            $updatedCount,
+        ));
 
         return $this->redirect(['action' => 'index']);
     }

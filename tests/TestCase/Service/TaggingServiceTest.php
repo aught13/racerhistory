@@ -154,6 +154,84 @@ class TaggingServiceTest extends TestCase
     }
 
     /**
+     * Attaching tags preserves current links and deduplicates equivalent input slugs.
+     */
+    public function testAttachTagsPreservesExistingLinksAndDeduplicatesInput(): void
+    {
+        $service = $this->imageTaggingService();
+
+        $applied = $service->attachTags(1, [
+            'person-1',
+            'teamseason-1',
+            'teamseason-1',
+        ]);
+
+        $image = TableRegistry::getTableLocator()->get('Images')->get(1, contain: ['ImageTags']);
+        $slugs = array_map(static fn($tag): string => (string)$tag->slug, $image->image_tags);
+
+        $this->assertSame(['person-1', 'teamseason-1'], $applied);
+        $this->assertEqualsCanonicalizing(['person-1', 'roster', 'teamseason-1'], $slugs);
+    }
+
+    /**
+     * Bulk attachment skips a different slug when the image already has that display name.
+     */
+    public function testAttachTagsCanSkipAnExistingDisplayName(): void
+    {
+        $service = $this->imageTaggingService();
+        $tagsTable = TableRegistry::getTableLocator()->get('ImageTags');
+        $imagesTable = TableRegistry::getTableLocator()->get('Images');
+        $displayName = "Racers Men's Basketball (2026-2027)";
+        $existingTag = $tagsTable->newEntity([
+            'name' => $displayName,
+            'slug' => 'teamseason-111',
+        ]);
+        $tagsTable->saveOrFail($existingTag);
+        $imagesTable->ImageTags->link($imagesTable->get(1), [$existingTag]);
+
+        $applied = $service->attachTags(1, [[
+            'slug' => 'teamseason-114',
+            'name' => $displayName,
+        ]], ['skipMatchingNames' => true]);
+
+        $this->assertSame([], $applied);
+        $this->assertNull($tagsTable->find()->where(['slug' => 'teamseason-114'])->first());
+
+        $image = $imagesTable->get(1, contain: ['ImageTags']);
+        $matchingNames = array_filter(
+            $image->image_tags,
+            static fn($tag): bool => (string)$tag->name === $displayName,
+        );
+        $this->assertCount(1, $matchingNames);
+    }
+
+    /**
+     * Bulk attachment also deduplicates different slugs with the same new display name.
+     */
+    public function testAttachTagsSkipsRepeatedDisplayNamesInPayload(): void
+    {
+        $service = $this->imageTaggingService();
+
+        $applied = $service->attachTags(2, [
+            ['slug' => 'shared-label-one', 'name' => 'Shared label'],
+            ['slug' => 'shared-label-two', 'name' => 'shared label'],
+        ], ['skipMatchingNames' => true]);
+
+        $image = TableRegistry::getTableLocator()->get('Images')->get(2, contain: ['ImageTags']);
+        $this->assertSame(['shared-label-one'], $applied);
+        $this->assertSame(
+            ['shared-label-one'],
+            array_map(static fn($tag): string => (string)$tag->slug, $image->image_tags),
+        );
+        $this->assertNull(
+            TableRegistry::getTableLocator()->get('ImageTags')
+                ->find()
+                ->where(['slug' => 'shared-label-two'])
+                ->first(),
+        );
+    }
+
+    /**
      * Team tags use the canonical default display name.
      */
     public function testBuildTagsFromDataUsesTeamDisplayName(): void

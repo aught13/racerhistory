@@ -99,6 +99,182 @@ describe("admin-index-table controller", () => {
     });
 });
 
+describe("admin-index-table controller (image bulk tagging)", () => {
+    let application;
+    let capturedOptions;
+    let dataTableApi;
+    let dataTableFactory;
+    let jQueryMock;
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+
+        document.body.innerHTML = `
+            <div data-controller="admin-index-table">
+                <input
+                    id="images-search"
+                    data-admin-index-table-target="searchInput"
+                    value=""
+                />
+                <form>
+                    <input
+                        type="hidden"
+                        data-admin-index-table-target="selectedImageIds"
+                        value=""
+                    />
+                    <div data-admin-index-table-target="tagForm">
+                        <select name="team_select">
+                            <option value="">-- select team --</option>
+                            <option value="1">Racers</option>
+                        </select>
+                        <input type="hidden" name="game_select" value="" />
+                        <textarea name="tags"></textarea>
+                    </div>
+                    <span data-admin-index-table-target="selectedCount">
+                        0 images selected
+                    </span>
+                    <button
+                        type="button"
+                        data-admin-index-table-target="clearSelectionButton"
+                        disabled
+                    >
+                        Clear selection
+                    </button>
+                    <button
+                        type="submit"
+                        data-admin-index-table-target="bulkTagButton"
+                        disabled
+                    >
+                        Apply tags
+                    </button>
+                </form>
+                <table
+                    id="images-table-scroll-head"
+                    data-admin-index-table-target="table"
+                ></table>
+                <table
+                    id="images-table"
+                    data-admin-index-table-target="table"
+                    data-datatables-url="/admin/images/datatables"
+                >
+                    <tbody></tbody>
+                </table>
+            </div>
+        `;
+
+        dataTableApi = {
+            destroy: jest.fn(),
+            search: jest.fn(() => ({ draw: jest.fn() })),
+        };
+        capturedOptions = null;
+        dataTableFactory = jest.fn((options) => {
+            capturedOptions = options;
+            return dataTableApi;
+        });
+
+        jQueryMock = jest.fn(() => ({
+            DataTable: dataTableFactory,
+        }));
+        jQueryMock.fn = {
+            DataTable: function () {
+                return null;
+            },
+            dataTable: {},
+        };
+        jQueryMock.fn.DataTable.isDataTable = jest.fn(() => false);
+
+        window.jQuery = jQueryMock;
+        window.$ = jQueryMock;
+
+        application = Application.start();
+        application.register("admin-index-table", AdminIndexTableController);
+    });
+
+    afterEach(() => {
+        if (application) {
+            application.stop();
+            application = null;
+        }
+
+        jest.runOnlyPendingTimers();
+        jest.useRealTimers();
+
+        delete window.jQuery;
+        delete window.$;
+        document.body.innerHTML = "";
+    });
+
+    test("retains selected images across redraws and enables only with tags selected", () => {
+        jest.advanceTimersByTime(0);
+
+        expect(dataTableFactory).toHaveBeenCalledTimes(1);
+        expect(capturedOptions.order).toEqual([[1, "desc"]]);
+        expect(capturedOptions.columns[0].data).toBe("select");
+        expect(capturedOptions.columns.some((column) => column.data === "tags")).toBe(
+            true,
+        );
+
+        const row = document.createElement("tr");
+        row.innerHTML =
+            '<td><input type="checkbox" class="js-admin-image-select" value="12"></td>';
+        capturedOptions.rowCallback(row, { id: 12 });
+        const clonedTableWrapper = document.createElement("div");
+        clonedTableWrapper.appendChild(row);
+        document
+            .querySelector('[data-controller="admin-index-table"]')
+            .appendChild(clonedTableWrapper);
+        const checkbox = row.querySelector(".js-admin-image-select");
+        checkbox.checked = true;
+        checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+
+        const selectedIds = document.querySelector(
+            '[data-admin-index-table-target="selectedImageIds"]',
+        );
+        const selectedCount = document.querySelector(
+            '[data-admin-index-table-target="selectedCount"]',
+        );
+        const tagForm = document.querySelector(
+            '[data-admin-index-table-target="tagForm"]',
+        );
+        const teamSelect = tagForm.querySelector('select[name="team_select"]');
+        const applyButton = document.querySelector(
+            '[data-admin-index-table-target="bulkTagButton"]',
+        );
+        const clearButton = document.querySelector(
+            '[data-admin-index-table-target="clearSelectionButton"]',
+        );
+
+        expect(selectedIds.value).toBe("12");
+        expect(selectedCount.textContent.trim()).toBe("1 image selected");
+        expect(applyButton.disabled).toBe(true);
+
+        teamSelect.value = "1";
+        teamSelect.dispatchEvent(new Event("change", { bubbles: true }));
+        expect(applyButton.disabled).toBe(false);
+
+        const redrawnRow = document.createElement("tr");
+        redrawnRow.innerHTML =
+            '<td><input type="checkbox" class="js-admin-image-select" value="12"></td>';
+        capturedOptions.rowCallback(redrawnRow, { id: 12 });
+        expect(
+            redrawnRow.querySelector(".js-admin-image-select").checked,
+        ).toBe(true);
+
+        clearButton.dispatchEvent(
+            new Event("click", { bubbles: true, cancelable: true }),
+        );
+        expect(selectedIds.value).toBe("");
+        expect(selectedCount.textContent.trim()).toBe("0 images selected");
+        expect(applyButton.disabled).toBe(true);
+        expect(checkbox.checked).toBe(false);
+
+        capturedOptions.rowCallback(redrawnRow, { id: 12 });
+        expect(
+            redrawnRow.querySelector(".js-admin-image-select").checked,
+        ).toBe(false);
+    });
+});
+
 describe("admin-index-table controller (team-seasons local table)", () => {
     let application;
     let drawMock;
