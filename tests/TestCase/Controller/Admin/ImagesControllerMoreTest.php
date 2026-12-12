@@ -410,13 +410,15 @@ class ImagesControllerMoreTest extends TestCase
 
         $this->assertResponseOk();
         $this->assertResponseContains('<th>Tags</th>');
+        $this->assertResponseContains('Tag Multiple');
+        $this->assertResponseContains('data-admin-index-table-target="bulkTagPanel"');
         $this->assertResponseContains('data-admin-index-table-target="selectedImageIds"');
         $this->assertResponseContains('data-admin-index-table-target="tagForm"');
         $this->assertResponseContains('data-controller="tag-selection"');
         $this->assertResponseContains('name="team_select"');
         $this->assertResponseContains('name="teamseason_select"');
         $this->assertResponseContains('name="tags"');
-        $this->assertResponseContains('existing tags are kept');
+        $this->assertResponseContains('Existing tags are kept unless you resolve a conflict by updating them.');
         $this->assertResponseContains('Roster entries cannot be bulk tagged.');
     }
 
@@ -436,7 +438,7 @@ class ImagesControllerMoreTest extends TestCase
         $this->post('/admin/images/bulk-tags', $payload);
 
         $this->assertRedirectContains('/admin/images');
-        $this->assertFlashMessageContains('Existing tags were preserved.');
+        $this->assertFlashMessageContains('Bulk tags applied to 2 image(s).');
 
         $this->post('/admin/images/bulk-tags', $payload);
         $this->assertRedirectContains('/admin/images');
@@ -483,7 +485,7 @@ class ImagesControllerMoreTest extends TestCase
         ]);
 
         $this->assertRedirectContains('/admin/images');
-        $this->assertFlashMessageContains('Existing tags were preserved.');
+        $this->assertFlashMessageContains('Bulk tags applied to 1 image(s).');
         $image = $images->get(1, contain: ['ImageTags']);
         $slugs = array_map(static fn($tag): string => (string)$tag->slug, $image->image_tags ?? []);
         $this->assertNotContains('team-999', $slugs);

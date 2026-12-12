@@ -275,6 +275,8 @@ class ImagesAdminServiceTest extends TestCase
         $this->assertNotEmpty($response['data']);
         $this->assertStringContainsString('<img', $response['data'][0]['preview']);
         $this->assertStringContainsString('Edit', $response['data'][0]['actions']);
+        $this->assertStringContainsString('data-controller="tag-modal"', $response['data'][0]['actions']);
+        $this->assertStringContainsString('>Tag</button>', $response['data'][0]['actions']);
     }
 
     /**

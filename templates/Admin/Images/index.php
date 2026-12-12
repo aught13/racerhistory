@@ -25,61 +25,70 @@ $bulkTagsUrl = $this->Url->build(['prefix' => 'Admin', 'controller' => 'Images',
             <a href="<?= $this->Url->build(['action' => 'bulkUploadForm']) ?>" class="btn btn-success mb-3">
                 <i class="bi bi-upload"></i> Upload Images
             </a>
+            <button
+                type="button"
+                class="btn btn-outline-primary mb-3 ms-2"
+                data-admin-index-table-target="bulkTagModeButton"
+                data-action="click->admin-index-table#toggleImageBulkTagMode"
+                aria-expanded="false"
+            >Tag Multiple</button>
 
-            <?= $this->Form->create(null, [
-                'url' => $bulkTagsUrl,
-                'id' => 'images-bulk-tags-form',
-                'class' => 'card mb-3',
-                'data-turbo' => 'false',
-            ]) ?>
-            <?php $this->Form->unlockField('image_ids'); ?>
-            <div class="card-body">
-                <h2 class="h5">Bulk add tags</h2>
-                <p class="form-text mb-3">
-                    Choose tags using the same entity selectors as image tagging.
-                    Selected tags are added to each selected image; existing tags are kept.
-                </p>
-                <?= $this->Form->hidden('image_ids', [
-                    'value' => '',
-                    'data-admin-index-table-target' => 'selectedImageIds',
+            <div data-admin-index-table-target="bulkTagPanel" hidden>
+                <?= $this->Form->create(null, [
+                    'url' => $bulkTagsUrl,
+                    'id' => 'images-bulk-tags-form',
+                    'class' => 'card mb-3',
+                    'data-turbo' => 'false',
                 ]) ?>
-                <div data-admin-index-table-target="tagForm">
-                    <?= $this->element('Admin/tag_selection', [
-                        'teams' => $teams,
-                        'teamSeasons' => $teamSeasons,
-                        'games' => $games,
-                        'sites' => $sites,
-                        'opponents' => $opponents,
-                        'sports' => $sports,
-                        'currentTags' => [],
-                        'tagString' => '',
-                        'idPrefix' => 'bulk-tags',
-                        'showRoster' => false,
-                        'showTeamId' => true,
+                <?php $this->Form->unlockField('image_ids'); ?>
+                <div class="card-body">
+                    <h2 class="h5">Bulk add tags</h2>
+                    <p class="form-text mb-3">
+                        Choose tags using the same entity selectors as image tagging.
+                        Selected tags are added to each selected image. Existing tags are kept unless you resolve a conflict by updating them.
+                    </p>
+                    <?= $this->Form->hidden('image_ids', [
+                        'value' => '',
+                        'data-admin-index-table-target' => 'selectedImageIds',
                     ]) ?>
+                    <div data-admin-index-table-target="tagForm">
+                        <?= $this->element('Admin/tag_selection', [
+                            'teams' => $teams,
+                            'teamSeasons' => $teamSeasons,
+                            'games' => $games,
+                            'sites' => $sites,
+                            'opponents' => $opponents,
+                            'sports' => $sports,
+                            'currentTags' => [],
+                            'tagString' => '',
+                            'idPrefix' => 'bulk-tags',
+                            'showRoster' => false,
+                            'showTeamId' => true,
+                        ]) ?>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span
+                            class="small text-muted me-auto"
+                            role="status"
+                            aria-live="polite"
+                            data-admin-index-table-target="selectedCount"
+                        >0 images selected</span>
+                        <button
+                            type="button"
+                            class="btn btn-outline-secondary"
+                            data-admin-index-table-target="clearSelectionButton"
+                            disabled
+                        >Clear selection</button>
+                        <button
+                            type="submit"
+                            class="btn btn-primary"
+                            data-admin-index-table-target="bulkTagButton"
+                            disabled
+                        >Apply tags</button>
+                    </div>
                 </div>
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <span
-                        class="small text-muted me-auto"
-                        role="status"
-                        aria-live="polite"
-                        data-admin-index-table-target="selectedCount"
-                    >0 images selected</span>
-                    <button
-                        type="button"
-                        class="btn btn-outline-secondary"
-                        data-admin-index-table-target="clearSelectionButton"
-                        disabled
-                    >Clear selection</button>
-                    <button
-                        type="submit"
-                        class="btn btn-primary"
-                        data-admin-index-table-target="bulkTagButton"
-                        disabled
-                    >Apply tags</button>
-                </div>
+                <?= $this->Form->end() ?>
             </div>
-            <?= $this->Form->end() ?>
         </div>
     </div>
 

@@ -103,6 +103,7 @@ const PAGE_CONFIGS = {
                 name: "select",
                 orderable: false,
                 searchable: false,
+                visible: false,
             },
             { data: "id", name: "id" },
             {
@@ -152,6 +153,8 @@ export default class extends Controller {
         "bulkTagButton",
         "tagForm",
         "clearSelectionButton",
+        "bulkTagModeButton",
+        "bulkTagPanel",
     ];
 
     connect() {
@@ -160,6 +163,7 @@ export default class extends Controller {
         this.initTimer = null;
         this.retryCount = 0;
         this.retryTimer = null;
+        this.bulkTagModeActive = false;
         this.selectedImageIds = new Set();
         this.imageBulkRootElement = null;
         this.imageTagFormElement = null;
@@ -170,6 +174,7 @@ export default class extends Controller {
         this.boundImageTagChange = () => this.updateImageBulkAction();
         this.boundClearImageSelection = (event) =>
             this.clearImageSelection(event);
+        this.boundTagsUpdated = () => this.handleTagsUpdated();
 
         if (this.hasSearchInputTarget && this.pageConfig) {
             this.searchInputTarget.addEventListener(
@@ -205,6 +210,13 @@ export default class extends Controller {
                 this.boundClearImageSelection,
             );
             this.updateImageBulkAction();
+            this.syncImageBulkTagMode();
+        }
+        if (this.pageConfig?.imageSelection) {
+            this.element.ownerDocument.addEventListener(
+                "tags:updated",
+                this.boundTagsUpdated,
+            );
         }
 
         this.initTimer = window.setTimeout(() => {
@@ -241,6 +253,10 @@ export default class extends Controller {
         this.clearSelectionButtonElement?.removeEventListener(
             "click",
             this.boundClearImageSelection,
+        );
+        this.element.ownerDocument.removeEventListener(
+            "tags:updated",
+            this.boundTagsUpdated,
         );
         this.imageBulkRootElement = null;
         this.imageTagFormElement = null;
@@ -367,6 +383,7 @@ export default class extends Controller {
         ) {
             this.dtInstance = jq(tableElement).DataTable();
             this.restoreVisibleImageSelection();
+            this.syncImageBulkTagMode();
             return;
         }
 
@@ -439,6 +456,7 @@ export default class extends Controller {
 
         this.dtInstance = jq(tableElement).DataTable(options);
         this.restoreVisibleImageSelection();
+        this.syncImageBulkTagMode();
     }
 
     hasImageBulkTargets() {
@@ -448,11 +466,48 @@ export default class extends Controller {
                 this.hasSelectedCountTarget &&
                 this.hasBulkTagButtonTarget &&
                 this.hasTagFormTarget &&
-                this.hasClearSelectionButtonTarget,
+                this.hasClearSelectionButtonTarget &&
+                this.hasBulkTagModeButtonTarget &&
+                this.hasBulkTagPanelTarget,
         );
     }
 
+    toggleImageBulkTagMode(event) {
+        event.preventDefault();
+        this.bulkTagModeActive = !this.bulkTagModeActive;
+        if (!this.bulkTagModeActive) {
+            this.selectedImageIds.clear();
+            this.restoreVisibleImageSelection();
+            this.updateImageBulkAction();
+        }
+        this.syncImageBulkTagMode();
+    }
+
+    syncImageBulkTagMode() {
+        if (!this.hasImageBulkTargets()) {
+            return;
+        }
+
+        this.bulkTagPanelTarget.hidden = !this.bulkTagModeActive;
+        this.bulkTagModeButtonTarget.textContent = this.bulkTagModeActive
+            ? "Done Tagging"
+            : "Tag Multiple";
+        this.bulkTagModeButtonTarget.setAttribute(
+            "aria-expanded",
+            String(this.bulkTagModeActive),
+        );
+
+        const selectColumn = this.dtInstance?.column?.(0);
+        if (typeof selectColumn?.visible === "function") {
+            selectColumn.visible(this.bulkTagModeActive);
+        }
+    }
+
     handleImageSelectionChange(event) {
+        if (!this.bulkTagModeActive) {
+            return;
+        }
+
         if (!event.target?.matches?.(".js-admin-image-select")) {
             return;
         }
@@ -541,6 +596,12 @@ export default class extends Controller {
         this.selectedImageIds.clear();
         this.restoreVisibleImageSelection();
         this.updateImageBulkAction();
+    }
+
+    handleTagsUpdated() {
+        if (typeof this.dtInstance?.ajax?.reload === "function") {
+            this.dtInstance.ajax.reload(null, false);
+        }
     }
 
     handleSearchInput() {

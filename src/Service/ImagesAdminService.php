@@ -232,6 +232,23 @@ class ImagesAdminService
 
             $thumbUrl = '/img/storage/' . $path . '/' . $thumbData;
             $editUrl = '/admin/images/edit/' . $id;
+            $csrfToken = (string)($params['csrfToken'] ?? '');
+            $actions = sprintf(
+                '<div class="d-flex gap-1">'
+                . '<a href="%s" class="btn btn-sm btn-primary">Edit</a>'
+                . '<div class="tag-modal-trigger d-inline-block" '
+                . 'data-controller="tag-modal" data-tag-modal-subject-value="images" '
+                . 'data-tag-modal-subject-id-value="%d" data-tag-modal-csrf-token-value="%s">'
+                . '<button type="button" class="btn btn-sm btn-outline-primary" '
+                . 'data-action="click->tag-modal#open">Tag</button>'
+                . '<div id="tag-modal-host-images-%d" class="tag-modal-host" '
+                . 'data-tag-modal-target="host" aria-hidden="true"></div>'
+                . '</div></div>',
+                $this->escapeHtml($editUrl),
+                $id,
+                $this->escapeHtml($csrfToken),
+                $id,
+            );
 
             $data[] = [
                 'id' => $id,
@@ -258,10 +275,7 @@ class ImagesAdminService
                     $statusClass,
                     $this->escapeHtml($status),
                 ),
-                'actions' => sprintf(
-                    '<a href="%s" class="btn btn-sm btn-primary">Edit</a>',
-                    $this->escapeHtml($editUrl),
-                ),
+                'actions' => $actions,
             ];
         }
 
@@ -900,10 +914,10 @@ class ImagesAdminService
             $image = $imagesById[$imageId];
             $existingByCategory = $this->groupImageTagsByBulkCategory($image->image_tags ?? []);
             $imageConflicts = [];
-            foreach (self::BULK_TAG_CATEGORY_PREFIXES as $category => $prefixes) {
+            foreach (array_keys(self::BULK_TAG_CATEGORY_PREFIXES) as $category) {
                 $existing = $existingByCategory[$category] ?? [];
                 $incoming = $incomingByCategory[$category] ?? [];
-                if ($this->hasBulkTagConflict($category, $existing, $incoming)) {
+                if ($this->hasBulkTagConflict($existing, $incoming)) {
                     $imageConflicts[$category] = [
                         'existing' => $existing,
                         'incoming' => $incoming,
@@ -998,7 +1012,7 @@ class ImagesAdminService
      * @param array<int,array{slug:string,name:string}> $incoming Proposed tags.
      * @return bool
      */
-    private function hasBulkTagConflict(string $category, array $existing, array $incoming): bool
+    private function hasBulkTagConflict(array $existing, array $incoming): bool
     {
         if ($existing === [] || $incoming === []) {
             return false;

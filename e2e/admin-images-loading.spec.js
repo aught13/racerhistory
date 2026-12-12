@@ -110,6 +110,7 @@ test.describe("Admin image pages first-load behavior", () => {
             });
         });
         await page.goto("/admin/images", { waitUntil: "domcontentloaded" });
+        await page.locator('[data-admin-index-table-target="bulkTagModeButton"]').click();
 
         const imageCheckbox = page.locator(".js-admin-image-select").first();
         await expect(imageCheckbox).toBeVisible();

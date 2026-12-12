@@ -279,6 +279,7 @@ class ImagesController extends AppController
             'searchValue' => trim((string)($request->getQuery('search')['value'] ?? '')),
             'orderDir' => $orderDir,
             'orderColumn' => $orderColumn,
+            'csrfToken' => (string)$request->getAttribute('csrfToken'),
         ], $request->getAttribute('identity'));
 
         return $this->json([
@@ -630,7 +631,7 @@ class ImagesController extends AppController
         }
 
         $this->Flash->success(sprintf(
-            'Applied selected tags to %d image(s). Existing tags were preserved.',
+            'Bulk tags applied to %d image(s).',
             $updatedCount,
         ));
 

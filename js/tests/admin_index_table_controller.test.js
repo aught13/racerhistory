@@ -105,6 +105,7 @@ describe("admin-index-table controller (image bulk tagging)", () => {
     let dataTableApi;
     let dataTableFactory;
     let jQueryMock;
+    let columnApi;
 
     beforeEach(() => {
         jest.useFakeTimers();
@@ -116,38 +117,48 @@ describe("admin-index-table controller (image bulk tagging)", () => {
                     data-admin-index-table-target="searchInput"
                     value=""
                 />
-                <form>
-                    <input
-                        type="hidden"
-                        data-admin-index-table-target="selectedImageIds"
-                        value=""
-                    />
-                    <div data-admin-index-table-target="tagForm">
-                        <select name="team_select">
-                            <option value="">-- select team --</option>
-                            <option value="1">Racers</option>
-                        </select>
-                        <input type="hidden" name="game_select" value="" />
-                        <textarea name="tags"></textarea>
-                    </div>
-                    <span data-admin-index-table-target="selectedCount">
-                        0 images selected
-                    </span>
-                    <button
-                        type="button"
-                        data-admin-index-table-target="clearSelectionButton"
-                        disabled
-                    >
-                        Clear selection
-                    </button>
-                    <button
-                        type="submit"
-                        data-admin-index-table-target="bulkTagButton"
-                        disabled
-                    >
-                        Apply tags
-                    </button>
-                </form>
+                <button
+                    type="button"
+                    data-admin-index-table-target="bulkTagModeButton"
+                    data-action="click->admin-index-table#toggleImageBulkTagMode"
+                    aria-expanded="false"
+                >
+                    Tag Multiple
+                </button>
+                <div data-admin-index-table-target="bulkTagPanel" hidden>
+                    <form>
+                        <input
+                            type="hidden"
+                            data-admin-index-table-target="selectedImageIds"
+                            value=""
+                        />
+                        <div data-admin-index-table-target="tagForm">
+                            <select name="team_select">
+                                <option value="">-- select team --</option>
+                                <option value="1">Racers</option>
+                            </select>
+                            <input type="hidden" name="game_select" value="" />
+                            <textarea name="tags"></textarea>
+                        </div>
+                        <span data-admin-index-table-target="selectedCount">
+                            0 images selected
+                        </span>
+                        <button
+                            type="button"
+                            data-admin-index-table-target="clearSelectionButton"
+                            disabled
+                        >
+                            Clear selection
+                        </button>
+                        <button
+                            type="submit"
+                            data-admin-index-table-target="bulkTagButton"
+                            disabled
+                        >
+                            Apply tags
+                        </button>
+                    </form>
+                </div>
                 <table
                     id="images-table-scroll-head"
                     data-admin-index-table-target="table"
@@ -162,9 +173,16 @@ describe("admin-index-table controller (image bulk tagging)", () => {
             </div>
         `;
 
+        columnApi = {
+            visible: jest.fn(),
+        };
         dataTableApi = {
             destroy: jest.fn(),
             search: jest.fn(() => ({ draw: jest.fn() })),
+            column: jest.fn(() => columnApi),
+            ajax: {
+                reload: jest.fn(),
+            },
         };
         capturedOptions = null;
         dataTableFactory = jest.fn((options) => {
@@ -210,9 +228,29 @@ describe("admin-index-table controller (image bulk tagging)", () => {
         expect(dataTableFactory).toHaveBeenCalledTimes(1);
         expect(capturedOptions.order).toEqual([[1, "desc"]]);
         expect(capturedOptions.columns[0].data).toBe("select");
+        expect(capturedOptions.columns[0].visible).toBe(false);
+        expect(columnApi.visible).toHaveBeenLastCalledWith(false);
         expect(capturedOptions.columns.some((column) => column.data === "tags")).toBe(
             true,
         );
+        const modeButton = document.querySelector(
+            '[data-admin-index-table-target="bulkTagModeButton"]',
+        );
+        const bulkTagPanel = document.querySelector(
+            '[data-admin-index-table-target="bulkTagPanel"]',
+        );
+        expect(bulkTagPanel.hidden).toBe(true);
+
+        modeButton.dispatchEvent(
+            new Event("click", { bubbles: true, cancelable: true }),
+        );
+        expect(bulkTagPanel.hidden).toBe(false);
+        expect(modeButton.textContent.trim()).toBe("Done Tagging");
+        expect(dataTableApi.column).toHaveBeenLastCalledWith(0);
+        expect(columnApi.visible).toHaveBeenLastCalledWith(true);
+
+        document.dispatchEvent(new CustomEvent("tags:updated"));
+        expect(dataTableApi.ajax.reload).toHaveBeenCalledWith(null, false);
 
         const row = document.createElement("tr");
         row.innerHTML =
@@ -272,6 +310,13 @@ describe("admin-index-table controller (image bulk tagging)", () => {
         expect(
             redrawnRow.querySelector(".js-admin-image-select").checked,
         ).toBe(false);
+
+        modeButton.dispatchEvent(
+            new Event("click", { bubbles: true, cancelable: true }),
+        );
+        expect(bulkTagPanel.hidden).toBe(true);
+        expect(modeButton.textContent.trim()).toBe("Tag Multiple");
+        expect(columnApi.visible).toHaveBeenLastCalledWith(false);
     });
 });
 
