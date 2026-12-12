@@ -1007,7 +1007,6 @@ class ImagesAdminService
     /**
      * Determine whether a proposed category tag conflicts with current image tags.
      *
-     * @param string $category Tag category.
      * @param array<int,array{slug:string,name:string}> $existing Current tags.
      * @param array<int,array{slug:string,name:string}> $incoming Proposed tags.
      * @return bool

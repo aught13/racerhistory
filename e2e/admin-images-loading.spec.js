@@ -84,6 +84,19 @@ test.describe("Admin image pages first-load behavior", () => {
 
     test("selecting an image updates the bulk tagging form", async ({ page }) => {
         const imageId = 2147483647;
+        await page.route(`**/admin/tags/modal/images/${imageId}`, async (route) => {
+            await route.fulfill({
+                contentType: "text/html",
+                body:
+                    `<div class="modal fade" id="tag-modal-images-${imageId}" tabindex="-1" aria-hidden="true">` +
+                    '<div class="modal-dialog modal-lg"><div class="modal-content">' +
+                    '<div class="modal-header"><h5 class="modal-title">Manage Tags</h5>' +
+                    '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>' +
+                    '<div class="modal-body"><div data-tag-modal-fields="1"></div></div>' +
+                    '<div class="modal-footer"><button type="button" data-action="tag-modal#save">Save Tags</button></div>' +
+                    "</div></div></div>",
+            });
+        });
         await page.route("**/admin/images/datatables**", async (route) => {
             await route.fulfill({
                 contentType: "application/json",
@@ -103,13 +116,21 @@ test.describe("Admin image pages first-load behavior", () => {
                             size: "1 KB",
                             dimensions: "1x1",
                             status: '<span class="badge bg-success">active</span>',
-                            actions: `<a href="/admin/images/edit/${imageId}" class="btn btn-sm btn-primary">Edit</a>`,
+                            actions:
+                                `<div class="d-flex gap-1"><a href="/admin/images/edit/${imageId}" class="btn btn-sm btn-primary">Edit</a>` +
+                                `<div class="tag-modal-trigger d-inline-block" data-controller="tag-modal" data-tag-modal-subject-value="images" data-tag-modal-subject-id-value="${imageId}" data-tag-modal-csrf-token-value="">` +
+                                '<button type="button" class="btn btn-sm btn-outline-primary" data-action="click->tag-modal#open">Tag</button>' +
+                                `<div id="tag-modal-host-images-${imageId}" class="tag-modal-host" data-tag-modal-target="host" aria-hidden="true"></div></div></div>`,
                         },
                     ],
                 }),
             });
         });
         await page.goto("/admin/images", { waitUntil: "domcontentloaded" });
+        await page.getByRole("button", { name: "Tag", exact: true }).click();
+        await expect(page.locator(".modal .modal-title")).toHaveText("Manage Tags");
+        await page.locator(".modal .btn-close").click();
+        await expect(page.locator(".modal")).toBeHidden();
         await page.locator('[data-admin-index-table-target="bulkTagModeButton"]').click();
 
         const imageCheckbox = page.locator(".js-admin-image-select").first();
