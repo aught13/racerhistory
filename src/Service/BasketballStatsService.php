@@ -855,6 +855,9 @@ class BasketballStatsService
                 'teamSeason' => $roster->team_season ?? null,
             ];
         }
+        if (!empty($filters['include_advanced'])) {
+            $this->enrichSeasonPlayerResults($results);
+        }
 
         return $results;
     }
@@ -905,6 +908,9 @@ class BasketballStatsService
                 'teamSeason' => $stat->team_season ?? null,
             ];
         }
+        if (!empty($filters['include_advanced'])) {
+            $this->enrichTeamSeasonResults($results, false);
+        }
 
         return $results;
     }
@@ -954,6 +960,9 @@ class BasketballStatsService
                 'stat' => $stat,
                 'teamSeason' => $stat->team_season ?? null,
             ];
+        }
+        if (!empty($filters['include_advanced'])) {
+            $this->enrichTeamSeasonResults($results, true);
         }
 
         return $results;
@@ -1017,6 +1026,9 @@ class BasketballStatsService
                 'game' => $stat->game ?? null,
             ];
         }
+        if (!empty($filters['include_advanced'])) {
+            $this->enrichGameSearchResults($results, true);
+        }
 
         return $results;
     }
@@ -1069,6 +1081,9 @@ class BasketballStatsService
                 'stat' => $stat,
                 'game' => $stat->game ?? null,
             ];
+        }
+        if (!empty($filters['include_advanced'])) {
+            $this->enrichGameSearchResults($results, true, true);
         }
 
         return $results;
@@ -1130,6 +1145,9 @@ class BasketballStatsService
                 'game' => $stat->game ?? null,
             ];
         }
+        if (!empty($filters['include_advanced'])) {
+            $this->enrichGameSearchResults($results);
+        }
 
         return $results;
     }
@@ -1190,6 +1208,9 @@ class BasketballStatsService
                 'game' => $stat->game ?? null,
             ];
         }
+        if (!empty($filters['include_advanced'])) {
+            $this->enrichGameSearchResults($results);
+        }
 
         return $results;
     }
@@ -1198,7 +1219,7 @@ class BasketballStatsService
      * Build player career stats by aggregating all season records for a person.
      *
      * @param array $filters Optional filters: person_id (required for meaningful results), limit
-     * @return array<int, array{person: object, totals: array, seasons: int}>
+     * @return array<int, array{person: object, totals: array, seasons: int, teams: array<int,string>, advanced_stats?:array<string,float|null>}>
      */
     public function searchPlayerCareerStats(array $filters = []): array
     {
@@ -1237,7 +1258,25 @@ class BasketballStatsService
                     'person' => $roster->person,
                     'totals' => $this->initializeStats('player'),
                     'seasons' => 0,
+                    'teamSeasonIds' => [],
+                    'teams' => [],
+                    'availableFields' => [],
                 ];
+            }
+            $teamSeason = $roster->team_season ?? null;
+            $teamSeasonId = (int)($teamSeason->id ?? 0);
+            if ($teamSeasonId > 0) {
+                $byPerson[$personId]['teamSeasonIds'][$teamSeasonId] = $teamSeasonId;
+                $team = $teamSeason->team ?? null;
+                $teamId = (int)($team->id ?? 0);
+                if ($teamId > 0 && $team instanceof Team) {
+                    $byPerson[$personId]['teams'][$teamId] = $team->getTeamDisplayName();
+                }
+            }
+            foreach (array_keys($byPerson[$personId]['totals']) as $field) {
+                if (is_numeric($stat->get($field))) {
+                    $byPerson[$personId]['availableFields'][$field] = $field;
+                }
             }
             $this->addSeasonStats($byPerson[$personId]['totals'], $stat);
             $byPerson[$personId]['seasons']++;
@@ -1262,8 +1301,298 @@ class BasketballStatsService
         });
 
         $limit = (int)($filters['limit'] ?? 50);
+        $results = $limit > 0 ? array_slice($byPerson, 0, min($limit, 5000)) : $byPerson;
+        if (!empty($filters['include_advanced'])) {
+            $this->enrichCareerResults($results);
+        } else {
+            foreach ($results as &$result) {
+                $result['teams'] = array_values($result['teams']);
+                unset($result['teamSeasonIds'], $result['availableFields']);
+            }
+            unset($result);
+        }
 
-        return $limit > 0 ? array_slice($byPerson, 0, min($limit, 5000)) : $byPerson;
+        return $results;
+    }
+
+    /**
+     * Attach advanced player metrics using each player's team-season totals.
+     *
+     * @param array<int,array<string,mixed>> $results Player-season search rows.
+     * @return void
+     */
+    private function enrichSeasonPlayerResults(array $results): void
+    {
+        $playerRowsByTeamSeason = [];
+        $teamSeasonIds = [];
+        foreach ($results as $row) {
+            $stat = $row['stat'] ?? null;
+            $teamSeason = $row['teamSeason'] ?? null;
+            $teamSeasonId = (int)($teamSeason->id ?? 0);
+            if (!$stat instanceof Entity || $teamSeasonId <= 0) {
+                continue;
+            }
+
+            $teamSeasonIds[$teamSeasonId] = $teamSeasonId;
+            $playerRowsByTeamSeason[$teamSeasonId][] = $stat;
+        }
+        if ($teamSeasonIds === []) {
+            return;
+        }
+
+        /** @var \App\Model\Table\StatBasketSeasonTeamTable $teamTable */
+        $teamTable = $this->fetchTable('StatBasketSeasonTeam');
+        $teamStats = [];
+        foreach ($teamTable->find()->where(['team_season_id IN' => array_values($teamSeasonIds)])->all() as $stat) {
+            $teamStats[(int)$stat->get('team_season_id')] = $stat;
+        }
+
+        /** @var \App\Model\Table\StatBasketSeasonOpponentTable $opponentTable */
+        $opponentTable = $this->fetchTable('StatBasketSeasonOpponent');
+        $opponentStats = [];
+        foreach ($opponentTable->find()->where(['team_season_id IN' => array_values($teamSeasonIds)])->all() as $stat) {
+            $opponentStats[(int)$stat->get('team_season_id')] = $stat;
+        }
+
+        foreach ($playerRowsByTeamSeason as $teamSeasonId => $players) {
+            $this->advancedStatsService->enrichPlayers(
+                $players,
+                $teamStats[$teamSeasonId] ?? [],
+                $opponentStats[$teamSeasonId] ?? [],
+            );
+        }
+    }
+
+    /**
+     * Attach advanced team summaries using matching season totals.
+     *
+     * @param array<int,array<string,mixed>> $results Team-season search rows.
+     * @param bool $isOpponentRows Whether each result contains opponent totals.
+     * @return void
+     */
+    private function enrichTeamSeasonResults(array $results, bool $isOpponentRows): void
+    {
+        $teamSeasonIds = [];
+        foreach ($results as $row) {
+            $teamSeason = $row['teamSeason'] ?? null;
+            $teamSeasonId = is_object($teamSeason) ? (int)($teamSeason->id ?? 0) : 0;
+            if ($teamSeasonId > 0) {
+                $teamSeasonIds[$teamSeasonId] = $teamSeasonId;
+            }
+        }
+        if ($teamSeasonIds === []) {
+            return;
+        }
+
+        if ($isOpponentRows) {
+            /** @var \App\Model\Table\StatBasketSeasonTeamTable $otherTable */
+            $otherTable = $this->fetchTable('StatBasketSeasonTeam');
+        } else {
+            /** @var \App\Model\Table\StatBasketSeasonOpponentTable $otherTable */
+            $otherTable = $this->fetchTable('StatBasketSeasonOpponent');
+        }
+        $otherStatsByTeamSeason = [];
+        foreach (
+            $otherTable->find()
+                ->where(['team_season_id IN' => array_values($teamSeasonIds)])
+                ->all() as $otherStat
+        ) {
+            $otherStatsByTeamSeason[(int)$otherStat->get('team_season_id')] = $otherStat;
+        }
+
+        foreach ($results as $row) {
+            $stat = $row['stat'] ?? null;
+            $teamSeason = $row['teamSeason'] ?? null;
+            $teamSeasonId = is_object($teamSeason) ? (int)($teamSeason->id ?? 0) : 0;
+            if (!$stat instanceof Entity || $teamSeasonId <= 0) {
+                continue;
+            }
+
+            $teamStats = $isOpponentRows ? $otherStatsByTeamSeason[$teamSeasonId] ?? [] : $stat;
+            $opponentStats = $isOpponentRows ? $stat : $otherStatsByTeamSeason[$teamSeasonId] ?? [];
+            $stat->set(
+                'advanced_stats',
+                $this->advancedStatsService->calculateTeamSummary($teamStats, $opponentStats),
+            );
+        }
+    }
+
+    /**
+     * Attach advanced player and team metrics using final game box scores.
+     *
+     * @param array<int,array<string,mixed>> $results Game-stat search rows.
+     * @param bool $playerRows Whether result rows contain individual players.
+     * @param bool $opponentPlayerRows Whether players are on the opponent side.
+     * @return void
+     */
+    private function enrichGameSearchResults(
+        array $results,
+        bool $playerRows = false,
+        bool $opponentPlayerRows = false,
+    ): void {
+        $gameIds = [];
+        $playersByGame = [];
+        foreach ($results as $row) {
+            $game = $row['game'] ?? null;
+            $gameId = is_object($game) ? (int)($game->id ?? 0) : 0;
+            if ($gameId <= 0) {
+                continue;
+            }
+            $gameIds[$gameId] = $gameId;
+            $stat = $row['stat'] ?? null;
+            if ($playerRows && $stat instanceof Entity) {
+                $playersByGame[$gameId][] = $stat;
+            }
+        }
+        if ($gameIds === []) {
+            return;
+        }
+
+        $gameBoxStats = $this->getFinalGameBoxStats(array_values($gameIds));
+        if ($playerRows) {
+            foreach ($playersByGame as $gameId => $players) {
+                $boxes = $gameBoxStats[$gameId] ?? ['team' => [], 'opponent' => []];
+                $team = $opponentPlayerRows ? $boxes['opponent'] : $boxes['team'];
+                $opponent = $opponentPlayerRows ? $boxes['team'] : $boxes['opponent'];
+                $this->advancedStatsService->enrichPlayers($players, $team, $opponent);
+            }
+
+            return;
+        }
+
+        foreach ($results as $row) {
+            $stat = $row['stat'] ?? null;
+            $game = $row['game'] ?? null;
+            $gameId = is_object($game) ? (int)($game->id ?? 0) : 0;
+            if (!$stat instanceof Entity || $gameId <= 0) {
+                continue;
+            }
+
+            $boxes = $gameBoxStats[$gameId] ?? ['team' => [], 'opponent' => []];
+            $isOpponent = (int)$stat->get('opponent_id') > 0;
+            $team = $isOpponent ? $boxes['opponent'] : $boxes['team'];
+            $opponent = $isOpponent ? $boxes['team'] : $boxes['opponent'];
+            $teamStats = $team instanceof Entity ? $team->toArray() : $team;
+            $opponentStats = $opponent instanceof Entity ? $opponent->toArray() : $opponent;
+            if (!is_numeric($teamStats['GP'] ?? null)) {
+                $teamStats['GP'] = 1;
+            }
+            if (!is_numeric($opponentStats['GP'] ?? null)) {
+                $opponentStats['GP'] = 1;
+            }
+            $stat->set(
+                'advanced_stats',
+                $this->advancedStatsService->calculateTeamSummary($teamStats, $opponentStats),
+            );
+        }
+    }
+
+    /**
+     * Load and orient final game box scores by game and side.
+     *
+     * @param array<int,int> $gameIds Game IDs.
+     * @return array<int,array{team:array<string,mixed>|\App\Model\Entity\StatBasketGameBox,opponent:array<string,mixed>|\App\Model\Entity\StatBasketGameBox}>
+     */
+    private function getFinalGameBoxStats(array $gameIds): array
+    {
+        /** @var \App\Model\Table\StatBasketGameBoxTable $boxTable */
+        $boxTable = $this->fetchTable('StatBasketGameBox');
+        $boxes = [];
+        $priorities = [];
+        foreach (
+            $boxTable->find()
+                ->where([
+                    'game_id IN' => $gameIds,
+                    'period IN' => ['Z', 'F', 'FINAL'],
+                ])
+                ->orderByAsc('id')
+                ->all() as $stat
+        ) {
+            $gameId = (int)$stat->get('game_id');
+            $side = (int)$stat->get('opponent_id') > 0 ? 'opponent' : 'team';
+            $period = strtoupper((string)$stat->get('period'));
+            $priority = match ($period) {
+                'Z' => 0,
+                'F' => 1,
+                default => 2,
+            };
+            if (isset($priorities[$gameId][$side]) && $priorities[$gameId][$side] <= $priority) {
+                continue;
+            }
+
+            $boxes[$gameId] ??= ['team' => [], 'opponent' => []];
+            $boxes[$gameId][$side] = $stat;
+            $priorities[$gameId][$side] = $priority;
+        }
+
+        return $boxes;
+    }
+
+    /**
+     * Calculate advanced stats for aggregated career rows with shared season queries.
+     *
+     * @param array<int,array<string,mixed>> $results Career result rows.
+     * @return void
+     */
+    private function enrichCareerResults(array &$results): void
+    {
+        $teamSeasonIds = [];
+        foreach ($results as $row) {
+            foreach ($row['teamSeasonIds'] ?? [] as $teamSeasonId) {
+                $teamSeasonIds[(int)$teamSeasonId] = (int)$teamSeasonId;
+            }
+        }
+        if ($teamSeasonIds === []) {
+            foreach ($results as &$row) {
+                $row['advanced_stats'] = [];
+                $row['teams'] = array_values($row['teams'] ?? []);
+                unset($row['teamSeasonIds'], $row['availableFields']);
+            }
+            unset($row);
+
+            return;
+        }
+
+        /** @var \App\Model\Table\StatBasketSeasonTeamTable $teamTable */
+        $teamTable = $this->fetchTable('StatBasketSeasonTeam');
+        $teamStatsBySeason = [];
+        foreach ($teamTable->find()->where(['team_season_id IN' => array_values($teamSeasonIds)])->all() as $stat) {
+            $teamStatsBySeason[(int)$stat->get('team_season_id')] = $stat;
+        }
+
+        /** @var \App\Model\Table\StatBasketSeasonOpponentTable $opponentTable */
+        $opponentTable = $this->fetchTable('StatBasketSeasonOpponent');
+        $opponentStatsBySeason = [];
+        foreach ($opponentTable->find()->where(['team_season_id IN' => array_values($teamSeasonIds)])->all() as $stat) {
+            $opponentStatsBySeason[(int)$stat->get('team_season_id')] = $stat;
+        }
+
+        foreach ($results as &$row) {
+            $seasonIds = array_values($row['teamSeasonIds'] ?? []);
+            $teamStats = $this->aggregateCareerTeamStats(array_filter(
+                array_intersect_key($teamStatsBySeason, array_fill_keys($seasonIds, true)),
+                static fn(mixed $stat): bool => $stat instanceof Entity,
+            ));
+            $opponentStats = $this->aggregateCareerTeamStats(array_filter(
+                array_intersect_key($opponentStatsBySeason, array_fill_keys($seasonIds, true)),
+                static fn(mixed $stat): bool => $stat instanceof Entity,
+            ));
+            $playerStats = $row['totals'];
+            $availableFields = array_fill_keys($row['availableFields'] ?? [], true);
+            foreach ($playerStats as $field => $value) {
+                if (!isset($availableFields[$field])) {
+                    $playerStats[$field] = null;
+                }
+            }
+
+            $careerPlayer = new Entity($playerStats);
+            $this->advancedStatsService->enrichPlayers([$careerPlayer], $teamStats, $opponentStats);
+            $advancedStats = $careerPlayer->get('advanced_stats');
+            $row['advanced_stats'] = is_array($advancedStats) ? $advancedStats : [];
+            $row['teams'] = array_values($row['teams'] ?? []);
+            unset($row['teamSeasonIds'], $row['availableFields']);
+        }
+        unset($row);
     }
 
     /**

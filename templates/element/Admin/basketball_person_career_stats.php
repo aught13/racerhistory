@@ -247,29 +247,36 @@ if ($visibleAdvancedColumns !== [] && ($careerHasAdvancedMetrics || $advancedRow
     ];
 }
 $activeTabId = $tabs[0]['id'] ?? null;
+$showStatsGlossary = in_array('advanced', array_column($tabs, 'id'), true)
+    && $this->getRequest()->getParam('prefix') !== 'Admin';
 ?>
 
 <?php if ($tabs === []) : ?>
     <p class="text-muted mb-0">No stats available.</p>
 <?php else : ?>
     <div class="season-stats-tabs career-stats-tabs">
-        <ul class="nav nav-tabs season-stats-tabs__nav" role="tablist">
-            <?php foreach ($tabs as $tab) : ?>
-                <?php $active = $tab['id'] === $activeTabId; ?>
-                <li class="nav-item" role="presentation">
-                    <button
-                        class="nav-link<?= $active ? ' active' : '' ?>"
-                        id="basketball-career-<?= h($tab['id']) ?>-tab"
-                        type="button"
-                        role="tab"
-                        data-bs-toggle="tab"
-                        data-bs-target="#basketball-career-<?= h($tab['id']) ?>-panel"
-                        aria-controls="basketball-career-<?= h($tab['id']) ?>-panel"
-                        aria-selected="<?= $active ? 'true' : 'false' ?>"
-                    ><?= h($tab['label']) ?></button>
-                </li>
-            <?php endforeach; ?>
-        </ul>
+        <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3">
+            <ul class="nav nav-tabs flex-grow-1 mb-0 season-stats-tabs__nav" role="tablist">
+                <?php foreach ($tabs as $tab) : ?>
+                    <?php $active = $tab['id'] === $activeTabId; ?>
+                    <li class="nav-item" role="presentation">
+                        <button
+                            class="nav-link<?= $active ? ' active' : '' ?>"
+                            id="basketball-career-<?= h($tab['id']) ?>-tab"
+                            type="button"
+                            role="tab"
+                            data-bs-toggle="tab"
+                            data-bs-target="#basketball-career-<?= h($tab['id']) ?>-panel"
+                            aria-controls="basketball-career-<?= h($tab['id']) ?>-panel"
+                            aria-selected="<?= $active ? 'true' : 'false' ?>"
+                        ><?= h($tab['label']) ?></button>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+            <?php if ($showStatsGlossary) : ?>
+                <?= $this->element('Stats/glossary') ?>
+            <?php endif; ?>
+        </div>
 
         <div class="tab-content mt-3 season-stats-tabs__panels">
             <?php foreach ($tabs as $tab) : ?>

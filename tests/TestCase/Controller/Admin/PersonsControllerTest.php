@@ -378,6 +378,7 @@ class PersonsControllerTest extends TestCase
         // Check for career statistics section
         $this->assertStringContainsString('Career Statistics', $body);
         $this->assertStringContainsString('Career Totals', $body);
+        $this->assertStringNotContainsString('Basketball Advanced Stats Glossary', $body);
     }
 
     /**

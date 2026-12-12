@@ -307,24 +307,29 @@ $activeTabId = $statsTabs[0]['id'] ?? ($showAdvancedStats ? 'advanced' : null);
     <p class="text-muted mb-0">No stats available.</p>
 <?php else : ?>
     <div class="season-stats-tabs" data-season-stats-tabs>
-        <div class="nav nav-tabs season-stats-tabs__nav" role="tablist">
-            <?php foreach ($statsTabs as $tab) : ?>
-                <button
-                    class="nav-link<?= $tab['active'] ? ' active' : '' ?>"
-                    type="button"
-                    role="tab"
-                    data-season-stats-tab="<?= h($tab['id']) ?>"
-                    aria-selected="<?= $tab['active'] ? 'true' : 'false' ?>"
-                ><?= h($tab['label']) ?></button>
-            <?php endforeach; ?>
+        <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3">
+            <div class="nav nav-tabs flex-grow-1 mb-0 season-stats-tabs__nav" role="tablist">
+                <?php foreach ($statsTabs as $tab) : ?>
+                    <button
+                        class="nav-link<?= $tab['active'] ? ' active' : '' ?>"
+                        type="button"
+                        role="tab"
+                        data-season-stats-tab="<?= h($tab['id']) ?>"
+                        aria-selected="<?= $tab['active'] ? 'true' : 'false' ?>"
+                    ><?= h($tab['label']) ?></button>
+                <?php endforeach; ?>
+                <?php if ($showAdvancedStats) : ?>
+                    <button
+                        class="nav-link<?= $activeTabId === 'advanced' ? ' active' : '' ?>"
+                        type="button"
+                        role="tab"
+                        data-season-stats-tab="advanced"
+                        aria-selected="<?= $activeTabId === 'advanced' ? 'true' : 'false' ?>"
+                    >Advanced Box Score Stats</button>
+                <?php endif; ?>
+            </div>
             <?php if ($showAdvancedStats) : ?>
-                <button
-                    class="nav-link<?= $activeTabId === 'advanced' ? ' active' : '' ?>"
-                    type="button"
-                    role="tab"
-                    data-season-stats-tab="advanced"
-                    aria-selected="<?= $activeTabId === 'advanced' ? 'true' : 'false' ?>"
-                >Advanced Box Score Stats</button>
+                <?= $this->element('Stats/glossary') ?>
             <?php endif; ?>
         </div>
 

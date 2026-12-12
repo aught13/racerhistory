@@ -302,6 +302,7 @@ class PeopleControllerTest extends TestCase
         $this->assertResponseOk();
         $this->assertResponseContains('Basic Box Score Stats');
         $this->assertResponseContains('Advanced Box Score Stats');
+        $this->assertResponseContains('Basketball Advanced Stats Glossary');
         $this->assertResponseContains('PProd');
         $this->assertResponseNotContains('GS = games started.');
         $this->assertResponseNotContains('* = game starter.');
@@ -363,6 +364,7 @@ class PeopleControllerTest extends TestCase
         $this->assertResponseOk();
         $this->assertResponseContains('Basic Box Score Stats');
         $this->assertResponseNotContains('Advanced Box Score Stats');
+        $this->assertResponseNotContains('Basketball Advanced Stats Glossary');
         $this->assertResponseNotContains('<th>FGM-A</th>');
         $this->assertResponseNotContains('GS = games started.');
         $this->assertResponseNotContains('* = game starter.');
