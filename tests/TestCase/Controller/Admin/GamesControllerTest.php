@@ -7,6 +7,7 @@ use App\Test\TestCase\Support\AuthTestTrait;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\TestSuite\IntegrationTestTrait;
 use Cake\TestSuite\TestCase;
+use DateTimeImmutable;
 use Exception;
 
 /**
@@ -228,10 +229,27 @@ class GamesControllerTest extends TestCase
         $this->enableCsrfToken();
         $this->enableSecurityToken();
 
-        $futureDate = date('Y-m-d', strtotime('+30 days'));
+        $futureDate = new DateTimeImmutable('+30 days');
+        $futureYear = (int)$futureDate->format('Y');
+        $seasonsTable = $this->getTableLocator()->get('Seasons');
+        $season = $seasonsTable->newEntity([
+            'start' => $futureYear,
+            'end' => $futureYear,
+        ]);
+        $seasonsTable->saveOrFail($season);
+
+        $teamSeasonsTable = $this->getTableLocator()->get('TeamSeasons');
+        $teamSeason = $teamSeasonsTable->newEntity([
+            'team_id' => 1,
+            'season_id' => (int)$season->get('id'),
+            'semester' => 1,
+        ]);
+        $teamSeasonsTable->saveOrFail($teamSeason);
+        $teamSeasonId = (int)$teamSeason->get('id');
+
         $data = [
-            'team_season_id' => 2,
-            'game_date' => $futureDate,
+            'team_season_id' => $teamSeasonId,
+            'game_date' => $futureDate->format('Y-m-d'),
             'game_time' => '18:00',
             'game_type_id' => 1,
             'opponent_id' => 1,
@@ -241,8 +259,8 @@ class GamesControllerTest extends TestCase
             'periods' => 2,
         ];
 
-        $this->post('/admin/games/add?team_season_id=2', $data);
-        $this->assertRedirectContains('/admin/games/add?team_season_id=2');
+        $this->post('/admin/games/add?team_season_id=' . $teamSeasonId, $data);
+        $this->assertRedirectContains('/admin/games/add?team_season_id=' . $teamSeasonId);
     }
 
     /**
