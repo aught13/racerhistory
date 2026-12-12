@@ -11,8 +11,10 @@
  * }> $conflicts
  * @var string $imageIdValue
  * @var string $tagDataJson
+ * @var bool $isAjax
  */
 $this->assign('title', 'Resolve Image Tag Conflicts');
+$isAjax = $isAjax ?? false;
 $singleTagChoices = [
     'keep_existing' => 'Keep existing',
     'update' => 'Update to selected tag',
@@ -42,19 +44,23 @@ $tagLabels = static fn(array $tags): array => array_map(
     },
     $tags,
 );
+$formOptions = [
+    'url' => ['prefix' => 'Admin', 'controller' => 'Images', 'action' => 'bulkTags'],
+    'id' => 'image-bulk-tag-conflicts-form',
+    'data-turbo' => 'false',
+];
+if ($isAjax) {
+    $formOptions['data-action'] = 'submit->admin-image-bulk-upload#applyBulkTagConflicts';
+}
 ?>
 
-<div class="container-fluid py-4">
+<div class="<?= $isAjax ? 'bulk-tag-conflict-review' : 'container-fluid py-4' ?>">
     <h1 class="mb-2">Resolve image tag conflicts</h1>
     <p class="text-muted mb-4">
         Choose how to handle each conflict. No images will be changed until you apply the resolved tags.
     </p>
 
-    <?= $this->Form->create(null, [
-        'url' => ['prefix' => 'Admin', 'controller' => 'Images', 'action' => 'bulkTags'],
-        'id' => 'image-bulk-tag-conflicts-form',
-        'data-turbo' => 'false',
-    ]) ?>
+    <?= $this->Form->create(null, $formOptions) ?>
     <?= $this->Form->hidden('image_ids', ['value' => $imageIdValue]) ?>
     <?= $this->Form->hidden('tag_data', ['value' => $tagDataJson]) ?>
     <?= $this->Form->hidden('confirm_conflicts', ['value' => '1']) ?>
@@ -99,7 +105,11 @@ $tagLabels = static fn(array $tags): array => array_map(
 
     <div class="d-flex gap-2">
         <?= $this->Form->button('Apply resolved tags', ['class' => 'btn btn-primary']) ?>
-        <?= $this->Html->link('Cancel', ['action' => 'index'], ['class' => 'btn btn-outline-secondary']) ?>
+        <?php if ($isAjax) : ?>
+            <button type="button" class="btn btn-outline-secondary" data-action="click->admin-image-bulk-upload#cancelBulkTagConflicts">Cancel</button>
+        <?php else : ?>
+            <?= $this->Html->link('Cancel', ['action' => 'index'], ['class' => 'btn btn-outline-secondary']) ?>
+        <?php endif; ?>
     </div>
     <?= $this->Form->end() ?>
 </div>

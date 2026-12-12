@@ -152,7 +152,10 @@ class ImagesControllerMoreTest extends TestCase
         $this->assertResponseContains('data-action="click->admin-image-bulk-upload#uploadAll"');
         $this->assertResponseContains('name="photo_credit"');
         $this->assertResponseContains('maxlength="255"');
-        $this->assertResponseContains('tag-modal-hidden-inputs');
+        $this->assertResponseContains('data-admin-image-bulk-upload-target="postUploadSection"');
+        $this->assertResponseContains('Tag Multiple');
+        $this->assertResponseNotContains('Edit Tags');
+        $this->assertResponseNotContains('data-tag-modal-subject-id-value="0"');
     }
 
     /**
@@ -493,6 +496,50 @@ class ImagesControllerMoreTest extends TestCase
     }
 
     /**
+     * The upload page can resolve conflicts asynchronously without leaving its results.
+     */
+    public function testBulkTagsReturnsAjaxConflictMarkupAndJsonAfterResolution(): void
+    {
+        $this->mockIdentity();
+        $tags = $this->getTableLocator()->get('ImageTags');
+        $existingTag = $tags->newEntity(['name' => 'Old Team', 'slug' => 'team-999']);
+        $tags->saveOrFail($existingTag);
+        $images = $this->getTableLocator()->get('Images');
+        $images->ImageTags->link($images->get(1), [$existingTag]);
+
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+        $this->configRequest(['headers' => ['Accept' => 'application/json']]);
+        $this->post('/admin/images/bulk-tags', [
+            'image_ids' => '1',
+            'team_select' => '1',
+        ]);
+
+        $this->assertResponseCode(409);
+        $this->assertResponseContains('Resolve image tag conflicts');
+        $this->assertResponseContains('applyBulkTagConflicts');
+
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+        $this->configRequest(['headers' => ['Accept' => 'application/json']]);
+        $this->post('/admin/images/bulk-tags', [
+            'image_ids' => '1',
+            'confirm_conflicts' => '1',
+            'tag_data' => json_encode(['team_select' => '1'], JSON_THROW_ON_ERROR),
+            'resolutions' => [1 => ['team' => 'update']],
+        ]);
+
+        $this->assertResponseOk();
+        $payload = json_decode((string)$this->_response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(['success' => true, 'updatedCount' => 1], $payload);
+
+        $image = $images->get(1, contain: ['ImageTags']);
+        $slugs = array_map(static fn($tag): string => (string)$tag->slug, $image->image_tags ?? []);
+        $this->assertNotContains('team-999', $slugs);
+        $this->assertContains('team-1', $slugs);
+    }
+
+    /**
      * An empty bulk selection is reported instead of looking like a successful update.
      */
     public function testBulkTagsReportsEmptySelection(): void
@@ -508,6 +555,56 @@ class ImagesControllerMoreTest extends TestCase
 
         $this->assertRedirectContains('/admin/images');
         $this->assertFlashMessage('Select at least one image.');
+
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+        $this->configRequest(['headers' => ['Accept' => 'application/json']]);
+        $this->post('/admin/images/bulk-tags', [
+            'image_ids' => '',
+            'tags' => '',
+        ]);
+
+        $this->assertResponseCode(422);
+        $payload = json_decode((string)$this->_response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('Select at least one image.', $payload['error']);
+    }
+
+    /**
+     * The asynchronous bulk-tag flow reports malformed selections and missing images as JSON errors.
+     */
+    public function testBulkTagsAjaxReportsInvalidTagDataAndMissingImages(): void
+    {
+        $this->mockIdentity();
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+        $this->configRequest(['headers' => ['Accept' => 'application/json']]);
+        $this->post('/admin/images/bulk-tags', [
+            'image_ids' => '1',
+            'confirm_conflicts' => '1',
+            'tag_data' => '{invalid',
+        ]);
+
+        $this->assertResponseCode(400);
+        $payload = json_decode((string)$this->_response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(
+            'The tag selection could not be restored. Please try again.',
+            $payload['error'],
+        );
+
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+        $this->configRequest(['headers' => ['Accept' => 'application/json']]);
+        $this->post('/admin/images/bulk-tags', [
+            'image_ids' => '2147483647',
+            'tags' => 'test-tag',
+        ]);
+
+        $this->assertResponseCode(404);
+        $payload = json_decode((string)$this->_response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(
+            'One or more selected images or tags are unavailable. No tags were changed.',
+            $payload['error'],
+        );
     }
 
     /**

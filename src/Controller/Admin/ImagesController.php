@@ -326,19 +326,19 @@ class ImagesController extends AppController
     }
 
     /**
-     * Render bulk upload UI for multiple images with per-file tags/context.
+     * Render bulk upload and post-upload tagging controls.
      */
     public function bulkUploadForm(): void
     {
         $this->getRequest()->allowMethod(['get']);
 
-        $this->set($this->imagesAdminService->getBulkUploadFormData());
+        $this->set($this->imagesAdminService->getBulkTagFormData());
 
         $this->viewBuilder()->setTemplate('bulk_upload');
     }
 
     /**
-     * Accept multiple uploads in one request with per-file tags/context.
+     * Accept multiple uploads in one request.
      */
     public function bulkUpload(): Response
     {
@@ -555,6 +555,10 @@ class ImagesController extends AppController
     {
         $request = $this->getRequest();
         $request->allowMethod(['post']);
+        $expectsJson = str_contains(
+            strtolower($request->getHeaderLine('Accept')),
+            'application/json',
+        );
 
         $submitted = (array)$request->getData();
         $rawImageIds = $submitted['image_ids'] ?? null;
@@ -603,8 +607,15 @@ class ImagesController extends AppController
                         $tagData,
                         JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT,
                     );
-                    $this->set(compact('conflicts', 'tagDataJson', 'imageIdValue'));
+                    $isAjax = $expectsJson;
+                    $this->set(compact('conflicts', 'tagDataJson', 'imageIdValue', 'isAjax'));
                     $this->viewBuilder()->setTemplate('bulk_tag_conflicts');
+                    if ($expectsJson) {
+                        $this->viewBuilder()->disableAutoLayout();
+                        $this->response = $this->getResponse()
+                            ->withStatus(409)
+                            ->withType('text/html');
+                    }
 
                     return null;
                 }
@@ -617,17 +628,42 @@ class ImagesController extends AppController
                 $resolutions,
             );
         } catch (JsonException) {
+            if ($expectsJson) {
+                return $this->json([
+                    'success' => false,
+                    'error' => 'The tag selection could not be restored. Please try again.',
+                ])->withStatus(400);
+            }
             $this->Flash->error('The tag selection could not be restored. Please try again.');
 
             return $this->redirect(['action' => 'index']);
         } catch (InvalidArgumentException $exception) {
+            if ($expectsJson) {
+                return $this->json([
+                    'success' => false,
+                    'error' => $exception->getMessage(),
+                ])->withStatus(422);
+            }
             $this->Flash->error($exception->getMessage());
 
             return $this->redirect(['action' => 'index']);
         } catch (RecordNotFoundException) {
+            if ($expectsJson) {
+                return $this->json([
+                    'success' => false,
+                    'error' => 'One or more selected images or tags are unavailable. No tags were changed.',
+                ])->withStatus(404);
+            }
             $this->Flash->error('One or more selected images or tags are unavailable. No tags were changed.');
 
             return $this->redirect(['action' => 'index']);
+        }
+
+        if ($expectsJson) {
+            return $this->json([
+                'success' => true,
+                'updatedCount' => $updatedCount,
+            ]);
         }
 
         $this->Flash->success(sprintf(
