@@ -64,7 +64,7 @@ class PublicScopeComponent extends Component
     {
         return $this->publicSportScopeService->resolveStatsScope(
             $query,
-            $this->statsService->getSupportedSports(),
+            $this->statsService->getReportSupportedSports(),
         );
     }
 
@@ -124,6 +124,6 @@ class PublicScopeComponent extends Component
      */
     public function getSupportedStatSports(): array
     {
-        return $this->statsService->getSupportedSports();
+        return $this->statsService->getReportSupportedSports();
     }
 }

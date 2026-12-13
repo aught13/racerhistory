@@ -171,10 +171,11 @@ class GameService
         $gameEavTable = $this->fetchTable('GameEav');
         $gameEavTable->setSportConfigService($this->sportConfigService);
 
-        $periods = '2';
+        $periodConfig = $sportConfigService->getPeriodConfig((int)$sportId);
+        $periods = (string)$periodConfig['default'];
         $overtime = '0';
         if ($game) {
-            $periods = (string)($game->get('periods') ?: '2');
+            $periods = (string)($game->get('periods') ?: $periodConfig['default']);
             $overtime = (string)($game->get('ot') ?: '0');
         }
 
@@ -495,7 +496,11 @@ class GameService
             $gameEavTable->setSportConfigService($this->sportConfigService);
 
             // Pass game's periods and overtime values to generate appropriate EAV fields
-            $periods = (string)($game->get('periods') ?: '2');
+            $sportId = $this->teamSportContextService->resolveSportIdFromTeam($team);
+            $periodConfig = $sportId !== null
+                ? $this->sportConfigService->getPeriodConfig($sportId)
+                : ['default' => 2];
+            $periods = (string)($game->get('periods') ?: $periodConfig['default']);
             $overtime = (string)($game->get('ot') ?: '0');
             $eavTemplate = $gameEavTable->getEavTemplateForSport($sportId, $periods, $overtime);
 

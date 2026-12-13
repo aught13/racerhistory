@@ -84,7 +84,10 @@ class AppController extends BaseController
 
         $controller = (string)$this->request->getParam('controller');
         if (
-            str_starts_with($controller, 'StatBasket')
+            (
+                str_starts_with($controller, 'StatBasket')
+                || str_starts_with($controller, 'BaseballSoftball')
+            )
             && !$this->AdminDataScope->canAccessStatAdminRequest(
                 $identity,
                 $controller,

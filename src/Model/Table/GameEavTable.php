@@ -151,7 +151,7 @@ class GameEavTable extends Table
         $template = [];
 
         // Convert varchar periods to integer for processing
-        $periodsInt = (int)($periods ?: 2);
+        $periodsInt = (int)($periods ?: ($sportConfig['default_periods'] ?? 2));
         $overtimeInt = (int)($overtime ?: 0);
 
         // Get appropriate period name based on sport and period count
@@ -262,6 +262,11 @@ class GameEavTable extends Table
      */
     private function getPeriodName(array $sportConfig, int $periods): string
     {
+        $periodNames = $sportConfig['period_names'] ?? [];
+        if (is_array($periodNames) && isset($periodNames[$periods])) {
+            return (string)$periodNames[$periods];
+        }
+
         // Look for period-specific name first
         $periodKey = "period_name_{$periods}";
         if (isset($sportConfig[$periodKey])) {

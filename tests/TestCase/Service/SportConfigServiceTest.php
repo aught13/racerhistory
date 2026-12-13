@@ -78,6 +78,25 @@ class SportConfigServiceTest extends TestCase
     }
 
     /**
+     * Baseball and softball share the team/opponent game and season tables.
+     */
+    public function testBaseballAndSoftballShareTeamOpponentTables(): void
+    {
+        $baseballTables = $this->sportConfigService->getAllStatTables(3);
+        $softballTables = $this->sportConfigService->getAllStatTables(4);
+
+        $this->assertSame($baseballTables['game']['team'], $softballTables['game']['team']);
+        $this->assertSame($baseballTables['game']['opponent'], $softballTables['game']['opponent']);
+        $this->assertSame($baseballTables['season']['team'], $softballTables['season']['team']);
+        $this->assertSame($baseballTables['season']['opponent'], $softballTables['season']['opponent']);
+        $this->assertArrayNotHasKey('player', $baseballTables['game']);
+        $this->assertArrayNotHasKey('player', $softballTables['season']);
+        $this->assertSame(9, $this->sportConfigService->getPeriodConfig(3)['default']);
+        $this->assertSame(7, $this->sportConfigService->getPeriodConfig(4)['default']);
+        $this->assertContains('IP_OUTS', $this->sportConfigService->getStatFields(4, 'team'));
+    }
+
+    /**
      * Test getStatFields method
      *
      * @return void
@@ -249,6 +268,17 @@ class SportConfigServiceTest extends TestCase
     {
         $label = $this->sportConfigService->getFieldLabel(1, 'UNKNOWN');
         $this->assertEquals('UNKNOWN', $label);
+    }
+
+    /**
+     * Ambiguous stat abbreviations use sport-specific display labels.
+     *
+     * @return void
+     */
+    public function testFieldLabelCanVaryBySport(): void
+    {
+        $this->assertSame('Touchbacks', $this->sportConfigService->getFieldLabel(2, 'TB'));
+        $this->assertSame('Total Bases', $this->sportConfigService->getFieldLabel(3, 'TB'));
     }
 
     /**

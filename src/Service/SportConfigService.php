@@ -36,6 +36,7 @@ class SportConfigService
         'basketball' => 'basket',
         'football' => 'football',
         'baseball' => 'baseball',
+        'softball' => 'baseball',
     ];
 
     /**
@@ -44,6 +45,37 @@ class SportConfigService
     private const STAT_TABLE_CONTEXTS = [
         'game' => ['team', 'opponent', 'player', 'box'],
         'season' => ['team', 'opponent', 'player'],
+    ];
+
+    /**
+     * Baseball and softball initially expose team/opponent totals only.
+     *
+     * @var array<string,array<string,array<int,string>>>
+     */
+    private const STAT_TABLE_CONTEXTS_BY_SPORT = [
+        'baseball' => [
+            'game' => ['team', 'opponent'],
+            'season' => ['team', 'opponent'],
+        ],
+        'softball' => [
+            'game' => ['team', 'opponent'],
+            'season' => ['team', 'opponent'],
+        ],
+    ];
+
+    /**
+     * @var array<string,array<int,string>>
+     */
+    private const STAT_FIELD_TYPES_BY_SPORT = [
+        'baseball' => ['team', 'opponent'],
+        'softball' => ['team', 'opponent'],
+    ];
+
+    /**
+     * @var array<string,array<string,string>>
+     */
+    private const FIELD_LABELS_BY_SPORT = [
+        'football' => ['TB' => 'Touchbacks'],
     ];
 
     /**
@@ -96,8 +128,65 @@ class SportConfigService
         'XPA' => 'Extra Points Attempted',
         'PUNTS' => 'Punts',
         'PAVG' => 'Punting Average',
-        'TB' => 'Touchbacks',
         'I20' => 'Inside 20',
+        'GP' => 'Games Played',
+        'GS' => 'Games Started',
+        'APP' => 'Pitcher Appearances',
+        'CG' => 'Complete Games',
+        'SHO' => 'Shutouts',
+        'SV' => 'Saves',
+        'W' => 'Wins',
+        'L' => 'Losses',
+        'AB' => 'At Bats',
+        'R' => 'Runs',
+        'H' => 'Hits',
+        'B2' => 'Doubles',
+        'B3' => 'Triples',
+        '2B' => 'Doubles',
+        '3B' => 'Triples',
+        'HR' => 'Home Runs',
+        'RBI' => 'Runs Batted In',
+        'TB' => 'Total Bases',
+        'BB' => 'Walks',
+        'HBP' => 'Hit by Pitch',
+        'SO' => 'Strikeouts',
+        'GDP' => 'Grounded Into Double Plays',
+        'SF' => 'Sacrifice Flies',
+        'SH' => 'Sacrifice Hits',
+        'SB' => 'Stolen Bases',
+        'CS' => 'Caught Stealing',
+        'LOB' => 'Left on Base',
+        'IBB' => 'Intentional Walks',
+        'DP' => 'Double Plays',
+        'E' => 'Errors',
+        'PO' => 'Putouts',
+        'A' => 'Assists',
+        'PB' => 'Passed Balls',
+        'CI' => 'Catcher Interference',
+        'SBA' => 'Stolen Bases Allowed',
+        'CSB' => 'Runners Caught Stealing',
+        'IP_OUTS' => 'Innings Pitched',
+        'P_H' => 'Hits Allowed',
+        'P_R' => 'Runs Allowed',
+        'ER' => 'Earned Runs',
+        'P_BB' => 'Walks Allowed',
+        'P_SO' => 'Pitcher Strikeouts',
+        'WP' => 'Wild Pitches',
+        'BK' => 'Balks',
+        'P_HBP' => 'Batters Hit by Pitch',
+        'P_IBB' => 'Intentional Walks Allowed',
+        'P_AB' => 'Opponent At Bats',
+        'BF' => 'Batters Faced',
+        'FO' => 'Fly Outs',
+        'GO' => 'Ground Outs',
+        'NP' => 'Pitches Thrown',
+        'P_2B' => 'Doubles Allowed',
+        'P_3B' => 'Triples Allowed',
+        'P_HR' => 'Home Runs Allowed',
+        'SFA' => 'Sacrifice Flies Allowed',
+        'SHA' => 'Sacrifice Hits Allowed',
+        'PICKED_OFF' => 'Batter Picked Off',
+        'PICKOFFS' => 'Pitcher Pickoffs',
     ];
 
     /**
@@ -640,7 +729,7 @@ class SportConfigService
         }
 
         $tables = [];
-        foreach (self::STAT_TABLE_CONTEXTS as $context => $types) {
+        foreach ($this->getStatTableContextsForSport($sportKey) as $context => $types) {
             foreach ($types as $type) {
                 $tableName = $this->buildDerivedStatTableName($sportKey, $context, $type);
                 if ($tableName === null) {
@@ -672,7 +761,8 @@ class SportConfigService
         }
 
         $fieldType = strtolower(trim($type));
-        if (!in_array($fieldType, ['player', 'team', 'opponent'], true)) {
+        $supportedTypes = self::STAT_FIELD_TYPES_BY_SPORT[$sportKey] ?? ['player', 'team', 'opponent'];
+        if (!in_array($fieldType, $supportedTypes, true)) {
             return [];
         }
 
@@ -685,16 +775,18 @@ class SportConfigService
      */
     public function getAllStatFields(int $sportId): array
     {
-        $playerFields = $this->getStatFields($sportId, 'player');
-        if ($playerFields === []) {
+        $sportKey = $this->getKeyById($sportId);
+        if ($sportKey === null) {
             return [];
         }
 
-        return [
-            'player' => $playerFields,
-            'team' => $playerFields,
-            'opponent' => $playerFields,
-        ];
+        $types = self::STAT_FIELD_TYPES_BY_SPORT[$sportKey] ?? ['player', 'team', 'opponent'];
+        $fields = [];
+        foreach ($types as $type) {
+            $fields[$type] = $this->getStatFields($sportId, $type);
+        }
+
+        return $fields;
     }
 
     /**
@@ -707,6 +799,14 @@ class SportConfigService
         $fieldName = strtoupper(trim($field));
         if ($fieldName === '') {
             return '';
+        }
+
+        $sportKey = $this->getKeyById($sportId);
+        if (
+            $sportKey !== null
+            && isset(self::FIELD_LABELS_BY_SPORT[$sportKey][$fieldName])
+        ) {
+            return self::FIELD_LABELS_BY_SPORT[$sportKey][$fieldName];
         }
 
         if (isset(self::DEFAULT_FIELD_LABELS[$fieldName])) {
@@ -722,7 +822,10 @@ class SportConfigService
      */
     public function getAllFieldLabels(int $sportId): array
     {
-        $fields = $this->getStatFields($sportId, 'player');
+        $fields = $this->getStatFields($sportId, 'team');
+        if ($fields === []) {
+            $fields = $this->getStatFields($sportId, 'player');
+        }
         if ($fields === []) {
             return [];
         }
@@ -1473,10 +1576,11 @@ class SportConfigService
         $normalizedContext = strtolower(trim($context));
         $normalizedType = strtolower(trim($type));
 
-        if (!isset(self::STAT_TABLE_CONTEXTS[$normalizedContext])) {
+        $contexts = $this->getStatTableContextsForSport($sportKey);
+        if (!isset($contexts[$normalizedContext])) {
             return null;
         }
-        if (!in_array($normalizedType, self::STAT_TABLE_CONTEXTS[$normalizedContext], true)) {
+        if (!in_array($normalizedType, $contexts[$normalizedContext], true)) {
             return null;
         }
 
@@ -1488,6 +1592,15 @@ class SportConfigService
         $sportSlug = self::SPORT_TABLE_SLUGS[$sportKey] ?? $sportKey;
 
         return sprintf('stat_%s_%s_%s', $sportSlug, $normalizedContext, $entitySuffix);
+    }
+
+    /**
+     * @param string $sportKey
+     * @return array<string,array<int,string>>
+     */
+    private function getStatTableContextsForSport(string $sportKey): array
+    {
+        return self::STAT_TABLE_CONTEXTS_BY_SPORT[$sportKey] ?? self::STAT_TABLE_CONTEXTS;
     }
 
     /**

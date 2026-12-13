@@ -249,6 +249,16 @@ class GamesControllerTest extends TestCase
 
         $data = [
             'team_season_id' => $teamSeasonId,
+        $today = new DateTimeImmutable('today');
+        $futureDate = $today->modify('+30 days');
+        $seasonsTable = $this->getTableLocator()->get('Seasons');
+        $season = $seasonsTable->get(3);
+        $season->set('start', (int)$today->format('Y'));
+        $season->set('end', (int)$futureDate->format('Y'));
+        $seasonsTable->saveOrFail($season);
+
+        $data = [
+            'team_season_id' => 2,
             'game_date' => $futureDate->format('Y-m-d'),
             'game_time' => '18:00',
             'game_type_id' => 1,

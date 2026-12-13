@@ -408,6 +408,32 @@ class GameServiceTest extends TestCase
     }
 
     /**
+     * Game metadata uses the sport default when the stored period count is blank.
+     *
+     * @return void
+     */
+    public function testGameEavMetadataUsesSportDefaultWhenPeriodsAreUnset(): void
+    {
+        $teamsTable = TableRegistry::getTableLocator()->get('Teams');
+        $team = $teamsTable->get(1);
+        $team->set('sport_id', 3);
+        $team->set('sport_key', 'baseball');
+        $teamsTable->saveOrFail($team);
+
+        $gamesTable = TableRegistry::getTableLocator()->get('Games');
+        $game = $gamesTable->get(1);
+        $game->set('periods', null);
+        $gamesTable->saveOrFail($game);
+
+        $metadata = $this->service->getGameEavMetadata(1);
+
+        $this->assertSame('Baseball', $metadata['sportName']);
+        $this->assertArrayHasKey('period_9_team', $metadata['eavTemplate']);
+        $this->assertArrayNotHasKey('period_10_team', $metadata['eavTemplate']);
+        $this->assertStringContainsString('Inning', $metadata['eavTemplate']['period_1_team']['display_label']);
+    }
+
+    /**
      * Tests get recent games for select respects limit.
      */
     public function testGetRecentGamesForSelectRespectsLimit(): void

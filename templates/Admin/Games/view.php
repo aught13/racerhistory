@@ -135,8 +135,11 @@ $canReadTeamSeasons = $this->Rbac->can('TeamSeasons', 'read');
                             <th></th>
                             <?php
                             // Determine number of periods from eav template or fallback
-                            $periods = 2;
-                            $otPeriods = 0;
+                            $periods = (int)($game->periods ?? 0);
+                            if ($periods < 1) {
+                                $periods = max(1, (int)($defaultPeriodCount ?? 2));
+                            }
+                            $otPeriods = max(0, (int)($game->ot ?? 0));
                             foreach ($eav as $k => $v) {
                                 if (preg_match('/^period_(\d+)_team$/', $k, $m)) {
                                     $periods = max($periods, (int)$m[1]);
@@ -266,6 +269,12 @@ $canReadTeamSeasons = $this->Rbac->can('TeamSeasons', 'read');
                 'teamTeamStats' => $teamTeamStats ?? null,
                 'opponentTeamStats' => $opponentTeamStats ?? null,
                 'hasPeriodStats' => $hasPeriodStats ?? false,
+            ]) ?>
+        <?php elseif (!empty($hasSportConfig) && in_array($teamSportName, ['baseball', 'softball'], true)) : ?>
+            <?= $this->element('Admin/baseball_softball_game_stats', [
+                'game' => $game,
+                'teamTeamStats' => $teamTeamStats ?? null,
+                'opponentTeamStats' => $opponentTeamStats ?? null,
             ]) ?>
         <?php endif; ?>
 

@@ -151,14 +151,14 @@ class StatsController extends AppController
 
         $scope = $this->publicSportScopeService->resolveStatsScope(
             $this->getRequest()->getQueryParams(),
-            $this->statsService->getSupportedSports(),
+            $this->statsService->getReportSupportedSports(),
         );
         if (!$scope['valid']) {
             throw new BadRequestException('Invalid sport or team selection.');
         }
 
         $supportedSports = array_fill_keys(
-            $this->statsService->getSupportedSports(),
+            $this->statsService->getReportSupportedSports(),
             true,
         );
         $scopeSupported =
@@ -323,7 +323,7 @@ class StatsController extends AppController
         }
 
         $sportId = $this->statsService->getSportIdByName($sport);
-        if ($sportId === null || !$this->statsService->hasSportSupport($sportId)) {
+        if ($sportId === null || !$this->statsService->hasReportSupport($sportId)) {
             throw new BadRequestException('Statistics are not available for the selected sport.');
         }
 
@@ -341,7 +341,7 @@ class StatsController extends AppController
         }
 
         $sportId = $this->statsService->getSportIdByName($sport);
-        if ($sportId === null || !$this->statsService->hasSportSupport($sportId)) {
+        if ($sportId === null || !$this->statsService->hasReportSupport($sportId)) {
             return null;
         }
 
@@ -361,7 +361,7 @@ class StatsController extends AppController
 
         $scope = $this->publicSportScopeService->resolveStatsScope(
             $this->getRequest()->getQueryParams(),
-            $this->statsService->getSupportedSports(),
+            $this->statsService->getReportSupportedSports(),
         );
         if (!$scope['valid']) {
             throw new BadRequestException('Invalid sport or team selection.');
@@ -396,7 +396,7 @@ class StatsController extends AppController
     private function getSupportedSportOptions(): array
     {
         $options = [];
-        foreach ($this->statsService->getSupportedSports() as $sportKey) {
+        foreach ($this->statsService->getReportSupportedSports() as $sportKey) {
             $sportId = $this->sportConfigService->getIdByKey((string)$sportKey);
             if ($sportId !== null && $this->statsService->hasSportSupport($sportId)) {
                 $options[(string)$sportKey] = $this->sportConfigService->getSportDisplayName((string)$sportKey);

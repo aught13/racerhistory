@@ -18,6 +18,8 @@ declare(strict_types=1);
 namespace App;
 
 use App\Controller\Admin\AdvertisingController;
+use App\Controller\Admin\BaseballSoftballGameStatsController;
+use App\Controller\Admin\BaseballSoftballSeasonStatsController;
 use App\Controller\Admin\BasketballBoxScoreImportController;
 use App\Controller\Admin\BlogPostsController;
 use App\Controller\Admin\DashboardController;
@@ -70,6 +72,11 @@ use App\Model\Table\UsersTable;
 use App\Policy\RequestPolicy;
 use App\Service\AdminDataScopeService;
 use App\Service\AdvertisingService;
+use App\Service\BaseballSoftballBoxScoreCsvParser;
+use App\Service\BaseballSoftballBoxScoreImportService;
+use App\Service\BaseballSoftballBoxScoreParser;
+use App\Service\BaseballSoftballStatsAdminService;
+use App\Service\BaseballSoftballStatsFormatter;
 use App\Service\BasketballBoxScoreImportService;
 use App\Service\BasketballOpponentNameNormalizationService;
 use App\Service\BasketballStatsAdminService;
@@ -343,6 +350,22 @@ class Application extends BaseApplication implements
         $container->add(CacheEngineService::class);
         $container->add(DeployAuditService::class);
         $container->add(SportConfigService::class);
+        $container->add(BaseballSoftballStatsFormatter::class);
+        $container->add(BaseballSoftballBoxScoreParser::class)
+            ->addArgument(BaseballSoftballStatsFormatter::class);
+        $container->add(BaseballSoftballBoxScoreCsvParser::class);
+        $container->add(BaseballSoftballStatsAdminService::class)
+            ->addArgument(TeamSportContextService::class)
+            ->addArgument(SportConfigService::class)
+            ->addArgument(BaseballSoftballStatsFormatter::class)
+            ->addArgument(AdminDataScopeService::class);
+        $container->add(BaseballSoftballBoxScoreImportService::class)
+            ->addArgument(BaseballSoftballBoxScoreParser::class)
+            ->addArgument(BaseballSoftballBoxScoreCsvParser::class)
+            ->addArgument(BaseballSoftballStatsAdminService::class)
+            ->addArgument(SportConfigService::class)
+            ->addArgument(GameService::class)
+            ->addArgument(BaseballSoftballStatsFormatter::class);
         $container->add(BasketballStatsAdminService::class);
         $container->add(BasketballBoxScoreImportService::class);
         $container->add(SeasonAdminService::class);
@@ -518,6 +541,15 @@ class Application extends BaseApplication implements
         $container->add(BasketballBoxScoreImportController::class)
             ->addArgument(ServerRequest::class)
             ->addArgument(BasketballBoxScoreImportService::class)
+            ->addArgument(ComponentRegistry::class);
+        $container->add(BaseballSoftballGameStatsController::class)
+            ->addArgument(ServerRequest::class)
+            ->addArgument(BaseballSoftballStatsAdminService::class)
+            ->addArgument(BaseballSoftballBoxScoreImportService::class)
+            ->addArgument(ComponentRegistry::class);
+        $container->add(BaseballSoftballSeasonStatsController::class)
+            ->addArgument(ServerRequest::class)
+            ->addArgument(BaseballSoftballStatsAdminService::class)
             ->addArgument(ComponentRegistry::class);
         $container->add(TeamSeasonRostersController::class)
             ->addArgument(ServerRequest::class)

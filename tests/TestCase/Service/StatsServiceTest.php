@@ -32,6 +32,10 @@ class StatsServiceTest extends TestCase
         'app.Places',
         'app.Sites',
         'app.StatBasketSeasonPerson',
+        'app.StatBaseballGameTeam',
+        'app.StatBaseballGameOpponent',
+        'app.StatBaseballSeasonTeam',
+        'app.StatBaseballSeasonOpponent',
     ];
 
     protected StatsService $service;
@@ -64,6 +68,54 @@ class StatsServiceTest extends TestCase
     }
 
     /**
+     * Baseball and softball are routed to their shared team/opponent view.
+     */
+    public function testBaseballAndSoftballUseSharedStatsSupport(): void
+    {
+        $this->assertTrue($this->service->hasSportSupport(3));
+        $this->assertTrue($this->service->hasSportSupport(4));
+        $this->assertSame(
+            'Admin/baseball_softball_season_stats',
+            $this->service->getAdminSeasonStatsElement(3),
+        );
+        $this->assertSame(
+            'Admin/baseball_softball_season_stats',
+            $this->service->getAdminSeasonStatsElement(4),
+        );
+        $this->assertContains('baseball', $this->service->getSupportedSports());
+        $this->assertContains('softball', $this->service->getSupportedSports());
+
+        $teamsTable = $this->fetchTable('Teams');
+        $team = $teamsTable->get(1);
+        $team->set('sport_id', 3);
+        $team->set('sport_key', 'baseball');
+        $teamsTable->saveOrFail($team);
+        $this->assertSame(
+            'Games/baseball_softball_game_stats',
+            $this->service->getGameStatsElement(1),
+        );
+        $this->assertSame(
+            'Seasons/baseball_softball_season_stats',
+            $this->service->getSeasonStatsElement(1),
+        );
+        $this->assertIsArray($this->service->getGameStats(1));
+        $this->assertIsArray($this->service->getSeasonStats(1));
+
+        $team = $teamsTable->get(1);
+        $team->set('sport_id', 4);
+        $team->set('sport_key', 'softball');
+        $teamsTable->saveOrFail($team);
+        $this->assertSame(
+            'Games/baseball_softball_game_stats',
+            $this->service->getGameStatsElement(1),
+        );
+        $this->assertSame(
+            'Seasons/baseball_softball_season_stats',
+            $this->service->getSeasonStatsElement(1),
+        );
+    }
+
+    /**
      * Test hasSportSupport returns false for unsupported sports
      */
     public function testHasSportSupportUnsupported(): void
@@ -88,6 +140,19 @@ class StatsServiceTest extends TestCase
     }
 
     /**
+     * The generic search reports list only sports with report handlers.
+     *
+     * @return void
+     */
+    public function testReportSupportedSportsExcludeTeamTotalsOnlySports(): void
+    {
+        $this->assertSame(['basketball'], $this->service->getReportSupportedSports());
+        $this->assertTrue($this->service->hasReportSupport(1));
+        $this->assertFalse($this->service->hasReportSupport(3));
+        $this->assertFalse($this->service->hasReportSupport(4));
+    }
+
+    /**
      * The configured has_stats option gates public stats support.
      *
      * @return void
@@ -98,15 +163,17 @@ class StatsServiceTest extends TestCase
             ->disableOriginalConstructor()
             ->onlyMethods(['getSportName', 'getConfig', 'getIdByKey'])
             ->getMock();
-        $sportConfig->method('getSportName')
-            ->with(1)
-            ->willReturn('basketball');
-        $sportConfig->method('getConfig')
-            ->with(1, 'has_stats', false)
-            ->willReturn(false);
-        $sportConfig->method('getIdByKey')
-            ->with('basketball')
-            ->willReturn(1);
+        $sportConfig->method('getSportName')->willReturnMap([
+            [1, 'basketball'],
+            [3, 'baseball'],
+            [4, 'softball'],
+        ]);
+        $sportConfig->method('getConfig')->willReturn(false);
+        $sportConfig->method('getIdByKey')->willReturnMap([
+            ['basketball', 1],
+            ['baseball', 3],
+            ['softball', 4],
+        ]);
 
         $service = new StatsService($sportConfig);
 

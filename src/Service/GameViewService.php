@@ -74,6 +74,7 @@ class GameViewService
 
             'hasSportConfig' => false,
             'hasPeriodStats' => false,
+            'defaultPeriodCount' => 2,
             'fieldLabels' => [],
         ];
 
@@ -83,6 +84,8 @@ class GameViewService
         $sportName = $this->teamSportContextService->resolveSportNameFromTeam($team);
         if ($sportId) {
             $viewData['hasSportConfig'] = true;
+            $viewData['defaultPeriodCount'] = (int)$this->sportConfigService
+                ->getPeriodConfig((int)$sportId)['default'];
 
             $sportStats = $this->statsService->getGameStats($gameId);
             if ($sportStats) {
