@@ -330,7 +330,7 @@ export default class extends Controller {
     async applyBulkTagConflicts(event) {
         event.preventDefault();
         const form = event.currentTarget;
-        if (form instanceof HTMLFormElement) {
+        if (form?.tagName === "FORM") {
             await this.submitBulkTags(form);
         }
     }
