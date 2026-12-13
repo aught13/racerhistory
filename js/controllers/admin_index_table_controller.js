@@ -86,10 +86,11 @@ const PAGE_CONFIGS = {
         deferRender: true,
     },
     "images-table": {
+        imageSelection: true,
         labelPlural: "images",
         searchPlaceholder: "Name, mime, status, id...",
         serverSide: true,
-        order: [[0, "desc"]],
+        order: [[1, "desc"]],
         pageLength: 15,
         lengthMenu: [15, 30, 45],
         scrollY: "60vh",
@@ -97,6 +98,13 @@ const PAGE_CONFIGS = {
         scrollCollapse: true,
         deferRender: true,
         columns: [
+            {
+                data: "select",
+                name: "select",
+                orderable: false,
+                searchable: false,
+                visible: false,
+            },
             { data: "id", name: "id" },
             {
                 data: "preview",
@@ -105,6 +113,12 @@ const PAGE_CONFIGS = {
                 searchable: false,
             },
             { data: "original_name", name: "original_name" },
+            {
+                data: "tags",
+                name: "tags",
+                orderable: false,
+                searchable: false,
+            },
             { data: "mime", name: "mime" },
             { data: "size", name: "size" },
             { data: "dimensions", name: "dimensions" },
@@ -131,7 +145,17 @@ const PAGE_CONFIGS = {
 };
 
 export default class extends Controller {
-    static targets = ["table", "searchInput"];
+    static targets = [
+        "table",
+        "searchInput",
+        "selectedImageIds",
+        "selectedCount",
+        "bulkTagButton",
+        "tagForm",
+        "clearSelectionButton",
+        "bulkTagModeButton",
+        "bulkTagPanel",
+    ];
 
     connect() {
         this.dtInstance = null;
@@ -139,7 +163,18 @@ export default class extends Controller {
         this.initTimer = null;
         this.retryCount = 0;
         this.retryTimer = null;
+        this.bulkTagModeActive = false;
+        this.selectedImageIds = new Set();
+        this.imageBulkRootElement = null;
+        this.imageTagFormElement = null;
+        this.clearSelectionButtonElement = null;
         this.boundSearchInput = () => this.handleSearchInput();
+        this.boundImageSelectionChange = (event) =>
+            this.handleImageSelectionChange(event);
+        this.boundImageTagChange = () => this.updateImageBulkAction();
+        this.boundClearImageSelection = (event) =>
+            this.clearImageSelection(event);
+        this.boundTagsUpdated = () => this.handleTagsUpdated();
 
         if (this.hasSearchInputTarget && this.pageConfig) {
             this.searchInputTarget.addEventListener(
@@ -148,6 +183,40 @@ export default class extends Controller {
             );
             this.searchInputTarget.placeholder =
                 this.pageConfig.searchPlaceholder;
+        }
+
+        if (this.hasImageBulkTargets()) {
+            this.imageBulkRootElement = this.element;
+            this.imageTagFormElement = this.tagFormTarget;
+            this.clearSelectionButtonElement = this.clearSelectionButtonTarget;
+            this.imageBulkRootElement.addEventListener(
+                "change",
+                this.boundImageSelectionChange,
+            );
+            this.imageTagFormElement.addEventListener(
+                "input",
+                this.boundImageTagChange,
+            );
+            this.imageTagFormElement.addEventListener(
+                "change",
+                this.boundImageTagChange,
+            );
+            this.imageTagFormElement.addEventListener(
+                "click",
+                this.boundImageTagChange,
+            );
+            this.clearSelectionButtonElement.addEventListener(
+                "click",
+                this.boundClearImageSelection,
+            );
+            this.updateImageBulkAction();
+            this.syncImageBulkTagMode();
+        }
+        if (this.pageConfig?.imageSelection) {
+            this.element.ownerDocument.addEventListener(
+                "tags:updated",
+                this.boundTagsUpdated,
+            );
         }
 
         this.initTimer = window.setTimeout(() => {
@@ -164,6 +233,34 @@ export default class extends Controller {
                 this.boundSearchInput,
             );
         }
+
+        this.imageBulkRootElement?.removeEventListener(
+            "change",
+            this.boundImageSelectionChange,
+        );
+        this.imageTagFormElement?.removeEventListener(
+            "input",
+            this.boundImageTagChange,
+        );
+        this.imageTagFormElement?.removeEventListener(
+            "change",
+            this.boundImageTagChange,
+        );
+        this.imageTagFormElement?.removeEventListener(
+            "click",
+            this.boundImageTagChange,
+        );
+        this.clearSelectionButtonElement?.removeEventListener(
+            "click",
+            this.boundClearImageSelection,
+        );
+        this.element.ownerDocument.removeEventListener(
+            "tags:updated",
+            this.boundTagsUpdated,
+        );
+        this.imageBulkRootElement = null;
+        this.imageTagFormElement = null;
+        this.clearSelectionButtonElement = null;
 
         if (this.initTimer) {
             window.clearTimeout(this.initTimer);
@@ -183,12 +280,21 @@ export default class extends Controller {
         this.destroyTable();
     }
 
-    get pageConfig() {
+    get configuredTableElement() {
         if (!this.hasTableTarget) {
             return null;
         }
 
-        return PAGE_CONFIGS[this.tableTarget.id] || null;
+        return (
+            this.tableTargets.find((table) => PAGE_CONFIGS[table.id]) ??
+            this.tableTarget
+        );
+    }
+
+    get pageConfig() {
+        const table = this.configuredTableElement;
+
+        return table ? PAGE_CONFIGS[table.id] || null : null;
     }
 
     jQueryHandle() {
@@ -259,25 +365,24 @@ export default class extends Controller {
     initTable() {
         const jq = this.jQueryHandle();
         const config = this.pageConfig;
+        const tableElement = this.configuredTableElement;
 
-        if (
-            !jq ||
-            typeof jq !== "function" ||
-            !this.hasTableTarget ||
-            !config
-        ) {
+        if (!jq || typeof jq !== "function" || !tableElement || !config) {
             return;
         }
 
         const isDataTableFn = jq.fn?.DataTable?.isDataTable;
         if (
             typeof isDataTableFn === "function" &&
-            isDataTableFn(this.tableTarget)
+            isDataTableFn(tableElement)
         ) {
-            this.dtInstance = jq(this.tableTarget).DataTable();
+            this.dtInstance = jq(tableElement).DataTable();
+            this.restoreVisibleImageSelection();
+            this.syncImageBulkTagMode();
             return;
         }
 
+        const controller = this;
         const supportsServerSide = config.serverSide !== false;
         const options = {
             order: config.order,
@@ -302,6 +407,12 @@ export default class extends Controller {
             },
         };
 
+        if (config.imageSelection) {
+            options.rowCallback = function (row) {
+                controller.restoreImageSelectionForRow(row);
+            };
+        }
+
         if (config.scrollY) {
             options.scrollY = config.scrollY;
         }
@@ -315,7 +426,7 @@ export default class extends Controller {
         }
 
         if (supportsServerSide) {
-            const dataUrl = this.tableTarget.dataset.datatablesUrl;
+            const dataUrl = tableElement.dataset.datatablesUrl;
             if (!dataUrl) {
                 return;
             }
@@ -338,7 +449,155 @@ export default class extends Controller {
             };
         }
 
-        this.dtInstance = jq(this.tableTarget).DataTable(options);
+        this.dtInstance = jq(tableElement).DataTable(options);
+        this.restoreVisibleImageSelection();
+        this.syncImageBulkTagMode();
+    }
+
+    hasImageBulkTargets() {
+        return Boolean(
+            this.pageConfig?.imageSelection &&
+            this.hasSelectedImageIdsTarget &&
+            this.hasSelectedCountTarget &&
+            this.hasBulkTagButtonTarget &&
+            this.hasTagFormTarget &&
+            this.hasClearSelectionButtonTarget &&
+            this.hasBulkTagModeButtonTarget &&
+            this.hasBulkTagPanelTarget,
+        );
+    }
+
+    toggleImageBulkTagMode(event) {
+        event.preventDefault();
+        this.bulkTagModeActive = !this.bulkTagModeActive;
+        if (!this.bulkTagModeActive) {
+            this.selectedImageIds.clear();
+            this.restoreVisibleImageSelection();
+            this.updateImageBulkAction();
+        }
+        this.syncImageBulkTagMode();
+    }
+
+    syncImageBulkTagMode() {
+        if (!this.hasImageBulkTargets()) {
+            return;
+        }
+
+        this.bulkTagPanelTarget.hidden = !this.bulkTagModeActive;
+        this.bulkTagModeButtonTarget.textContent = this.bulkTagModeActive
+            ? "Done Tagging"
+            : "Tag Multiple";
+        this.bulkTagModeButtonTarget.setAttribute(
+            "aria-expanded",
+            String(this.bulkTagModeActive),
+        );
+
+        const selectColumn = this.dtInstance?.column?.(0);
+        if (typeof selectColumn?.visible === "function") {
+            selectColumn.visible(this.bulkTagModeActive);
+        }
+    }
+
+    handleImageSelectionChange(event) {
+        if (!this.bulkTagModeActive) {
+            return;
+        }
+
+        if (!event.target?.matches?.(".js-admin-image-select")) {
+            return;
+        }
+
+        const imageId = String(event.target.value ?? "");
+        const numericId = Number(imageId);
+        if (!Number.isSafeInteger(numericId) || numericId <= 0) {
+            return;
+        }
+
+        if (event.target.checked) {
+            this.selectedImageIds.add(imageId);
+        } else {
+            this.selectedImageIds.delete(imageId);
+        }
+        this.updateImageBulkAction();
+    }
+
+    restoreImageSelectionForRow(row) {
+        if (!this.hasImageBulkTargets()) {
+            return;
+        }
+
+        const checkbox = row.querySelector(".js-admin-image-select");
+        if (checkbox) {
+            checkbox.checked = this.selectedImageIds.has(
+                String(checkbox.value),
+            );
+        }
+    }
+
+    restoreVisibleImageSelection() {
+        if (!this.hasImageBulkTargets()) {
+            return;
+        }
+
+        this.element
+            .querySelectorAll(".js-admin-image-select")
+            .forEach((checkbox) => {
+                checkbox.checked = this.selectedImageIds.has(
+                    String(checkbox.value),
+                );
+            });
+    }
+
+    updateImageBulkAction() {
+        if (!this.hasImageBulkTargets()) {
+            return;
+        }
+
+        const selectedIds = Array.from(this.selectedImageIds);
+        const hasSelectedTag = this.hasImageTagSelection();
+        this.selectedImageIdsTarget.value = selectedIds.join(",");
+        this.selectedCountTarget.textContent = `${selectedIds.length} ${
+            selectedIds.length === 1 ? "image" : "images"
+        } selected`;
+        this.clearSelectionButtonTarget.disabled = selectedIds.length === 0;
+        this.bulkTagButtonTarget.disabled =
+            selectedIds.length === 0 || !hasSelectedTag;
+    }
+
+    hasImageTagSelection() {
+        return Array.from(
+            this.tagFormTarget.querySelectorAll("input, select, textarea"),
+        ).some((field) => {
+            if (field.type === "checkbox") {
+                return field.checked;
+            }
+
+            if (field.type === "hidden") {
+                const id = Number(field.value);
+                return Number.isSafeInteger(id) && id > 0;
+            }
+
+            if (field.tagName === "SELECT") {
+                return String(field.value ?? "").trim() !== "";
+            }
+
+            return (
+                field.name === "tags" && String(field.value ?? "").trim() !== ""
+            );
+        });
+    }
+
+    clearImageSelection(event) {
+        event.preventDefault();
+        this.selectedImageIds.clear();
+        this.restoreVisibleImageSelection();
+        this.updateImageBulkAction();
+    }
+
+    handleTagsUpdated() {
+        if (typeof this.dtInstance?.ajax?.reload === "function") {
+            this.dtInstance.ajax.reload(null, false);
+        }
     }
 
     handleSearchInput() {
