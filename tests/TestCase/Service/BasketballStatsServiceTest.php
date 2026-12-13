@@ -290,6 +290,74 @@ class BasketballStatsServiceTest extends TestCase
     }
 
     /**
+     * Public stats searches attach advanced player and team metrics on request.
+     *
+     * @return void
+     */
+    public function testSearchResultsIncludeAdvancedStatsForBasketballViews(): void
+    {
+        $playerSeason = $this->service->searchPlayerSeasonStats([
+            'limit' => 0,
+            'include_advanced' => true,
+        ]);
+        $this->assertNotEmpty($playerSeason);
+        $this->assertIsArray($playerSeason[0]['stat']->get('advanced_stats'));
+        $this->assertNotNull($playerSeason[0]['stat']->get('advanced_stats')['TS%']);
+
+        $teamSeason = $this->service->searchTeamSeasonStats([
+            'limit' => 0,
+            'include_advanced' => true,
+        ]);
+        $this->assertIsArray($teamSeason[0]['stat']->get('advanced_stats'));
+        $this->assertNotNull($teamSeason[0]['stat']->get('advanced_stats')['eFG%']);
+
+        $opponentSeason = $this->service->searchTeamSeasonOpponentStats([
+            'limit' => 0,
+            'include_advanced' => true,
+        ]);
+        $this->assertIsArray($opponentSeason[0]['stat']->get('advanced_stats'));
+        $this->assertNotNull($opponentSeason[0]['stat']->get('advanced_stats')['eFG%']);
+
+        $career = $this->service->searchPlayerCareerStats([
+            'limit' => 0,
+            'include_advanced' => true,
+        ]);
+        $this->assertNotEmpty($career);
+        $this->assertNotNull($career[0]['advanced_stats']['TS%']);
+        $this->assertNotEmpty($career[0]['teams']);
+
+        $playerGame = $this->service->searchPlayerGameStats([
+            'limit' => 0,
+            'include_advanced' => true,
+        ]);
+        $this->assertNotEmpty($playerGame);
+        $this->assertNotNull($playerGame[0]['stat']->get('advanced_stats')['TS%']);
+
+        $opponentPlayerGame = $this->service->searchOpponentPlayerGameStats([
+            'limit' => 0,
+            'include_advanced' => true,
+        ]);
+        $this->assertNotEmpty($opponentPlayerGame);
+        $this->assertNotNull($opponentPlayerGame[0]['stat']->get('advanced_stats')['TS%']);
+
+        $teamGame = $this->service->searchTeamGameStats([
+            'limit' => 0,
+            'include_advanced' => true,
+        ]);
+        $this->assertIsArray($teamGame[0]['stat']->get('advanced_stats'));
+        $this->assertNotNull($teamGame[0]['stat']->get('advanced_stats')['eFG%']);
+        $this->assertSame(78.0, $teamGame[0]['stat']->get('advanced_stats')['PPG']);
+
+        $opponentTeamGame = $this->service->searchOpponentTeamGameStats([
+            'limit' => 0,
+            'include_advanced' => true,
+        ]);
+        $this->assertIsArray($opponentTeamGame[0]['stat']->get('advanced_stats'));
+        $this->assertNotNull($opponentTeamGame[0]['stat']->get('advanced_stats')['eFG%']);
+        $this->assertSame(70.0, $opponentTeamGame[0]['stat']->get('advanced_stats')['PPG']);
+    }
+
+    /**
      * Test getPersonGameStats returns empty array for non-existent roster
      */
     public function testGetPersonGameStatsNonExistent(): void

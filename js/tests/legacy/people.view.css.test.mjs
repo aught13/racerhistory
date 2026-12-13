@@ -26,13 +26,13 @@ describe("People view CSS", () => {
 
     test("person game-log tabs share the readable stats-tab colors", () => {
         expect(css).toMatch(
-            /\.person-game-log-tabs \.person-game-log-tabs__nav \.nav-link\s*\{[^}]*color:\s*var\(--rh-muted\)/i,
+            /\.person-game-log-tabs \.person-game-log-tabs__nav \.nav-link(?:\s*,[^{}]*)?\s*\{[^}]*color:\s*var\(--rh-muted\)/i,
         );
         expect(css).toMatch(
-            /\.person-game-log-tabs \.person-game-log-tabs__nav \.nav-link\.active\s*\{[^}]*color:\s*var\(--rh-text\)[^}]*background-color:\s*var\(--rh-surface\)/i,
+            /\.person-game-log-tabs \.person-game-log-tabs__nav \.nav-link\.active(?:\s*,[^{}]*)?\s*\{[^}]*color:\s*var\(--rh-text\)[^}]*background-color:\s*var\(--rh-surface\)/i,
         );
         expect(css).toMatch(
-            /\.person-game-log-tabs \.person-game-log-tabs__nav \.nav-link:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--rh-link\)/i,
+            /\.person-game-log-tabs \.person-game-log-tabs__nav \.nav-link:focus-visible(?:\s*,[^{}]*)?\s*\{[^}]*outline:\s*2px solid var\(--rh-link\)/i,
         );
     });
 });

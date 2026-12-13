@@ -23,6 +23,10 @@ $gameDate = $game->game_date ?? null;
 $hasPreview = isset($parsed) && is_array($parsed);
 $gameResults = $gameResults ?? [];
 $periodBoxes = $periodBoxes ?? [];
+$sourceTeamLabels = $sourceTeamLabels ?? [];
+$sourceTeamIndex = $sourceTeamIndex ?? '';
+$appliedSourceTeamIndex = $appliedSourceTeamIndex ?? '';
+$showTeamMapping = $showTeamMapping ?? false;
 $playerFields = [
     'GS', 'MIN', 'FGM', 'FGA', 'TPM', 'TPA', 'FTM', 'FTA', 'ORB', 'DRB', 'RB',
     'PF', 'FD', 'PTS', 'AST', 'TRN', 'STL', 'BS', 'BD',
@@ -63,7 +67,7 @@ $boxFieldLabels = [
     </div>
 
     <div class="alert alert-info">
-        <strong>Workflow:</strong> upload an official box-score PDF, paste extracted text, enter a public box-score URL, or use a completed CSV template. Review the detected values, uncheck any line you want to leave unchanged, then save. Available period totals and game-result details are included when the source provides them.
+        <strong>Workflow:</strong> upload an official box-score PDF, paste extracted text, enter a public box-score URL, or use a completed CSV template. Review the detected values, confirm the source team mapping when needed, uncheck any line you want to leave unchanged, then save. Available period totals and game-result details are included when the source provides them.
     </div>
 
     <?= $this->Form->create(null, [
@@ -122,9 +126,37 @@ $boxFieldLabels = [
             </div>
         <?php endif; ?>
 
+        <?php if ($showTeamMapping) : ?>
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h2 class="h5 mb-0">2. Team mapping</h2>
+                </div>
+                <div class="card-body">
+                    <label class="form-label" for="source-team-index">
+                        Which source team represents <?= h($teamName) ?>?
+                    </label>
+                    <select id="source-team-index" name="source_team_index" class="form-select">
+                        <option value="" <?= (string)$sourceTeamIndex === '' ? 'selected' : '' ?>>Choose a source team</option>
+                        <?php foreach ($sourceTeamLabels as $index => $label) : ?>
+                            <option value="<?= (int)$index ?>" <?= (string)$sourceTeamIndex === (string)$index ? 'selected' : '' ?>>
+                                <?= h($label) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <div class="form-text">
+                        Choose the detected source team that belongs to <?= h($teamName) ?>. The other source team will be treated as <?= h($opponentName) ?>. Applying a changed mapping refreshes the preview, so review any edits again before saving.
+                    </div>
+                    <input type="hidden" name="applied_source_team_index" value="<?= h((string)$appliedSourceTeamIndex) ?>">
+                    <button type="submit" name="intent" value="apply_team_mapping" class="btn btn-outline-primary mt-3">
+                        Apply team mapping
+                    </button>
+                </div>
+            </div>
+        <?php endif; ?>
+
         <div class="card mb-4">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <h2 class="h5 mb-0">2. Team player rows</h2>
+                <h2 class="h5 mb-0">3. Team player rows</h2>
                 <span class="badge text-bg-primary"><?= count($teamRows) ?> detected</span>
             </div>
             <div class="table-responsive">
@@ -179,7 +211,7 @@ $boxFieldLabels = [
 
         <div class="card mb-4">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <h2 class="h5 mb-0">3. Opponent player rows</h2>
+                <h2 class="h5 mb-0">4. Opponent player rows</h2>
                 <span class="badge text-bg-danger"><?= count($opponentRows) ?> detected</span>
             </div>
             <div class="table-responsive">
@@ -213,7 +245,7 @@ $boxFieldLabels = [
         </div>
 
         <div class="card mb-4">
-            <div class="card-header"><h2 class="h5 mb-0">4. Final team totals</h2></div>
+            <div class="card-header"><h2 class="h5 mb-0">5. Final team totals</h2></div>
             <div class="card-body">
                 <p class="form-text">Uncheck a statistic to leave its existing value unchanged.</p>
                 <div class="row g-2">
@@ -248,7 +280,7 @@ $boxFieldLabels = [
             }
             ?>
             <div class="card mb-4">
-                <div class="card-header"><h2 class="h5 mb-0">5. Period-by-period team totals</h2></div>
+                <div class="card-header"><h2 class="h5 mb-0">6. Period-by-period team totals</h2></div>
                 <div class="card-body">
                     <p class="form-text">Each checked statistic updates only that team and period. Other period values remain unchanged.</p>
                     <?php foreach ($periodGroups as $periodCode => $sides) : ?>
@@ -313,7 +345,7 @@ $boxFieldLabels = [
         ?>
         <?php if ($gameResultLabels !== []) : ?>
             <div class="card mb-4">
-                <div class="card-header"><h2 class="h5 mb-0">6. Game results</h2></div>
+                <div class="card-header"><h2 class="h5 mb-0">7. Game results</h2></div>
                 <div class="card-body">
                     <p class="form-text">Select the attendance, period-score, or official fields to import. Unchecked fields stay unchanged.</p>
                     <div class="row g-2">

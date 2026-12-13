@@ -154,6 +154,46 @@ class TaggingServiceTest extends TestCase
     }
 
     /**
+     * Attaching tags preserves current links and deduplicates equivalent input slugs.
+     */
+    public function testAttachTagsPreservesExistingLinksAndDeduplicatesInput(): void
+    {
+        $service = $this->imageTaggingService();
+
+        $applied = $service->attachTags(1, [
+            'person-1',
+            'teamseason-1',
+            'teamseason-1',
+        ]);
+
+        $image = TableRegistry::getTableLocator()->get('Images')->get(1, contain: ['ImageTags']);
+        $slugs = array_map(static fn($tag): string => (string)$tag->slug, $image->image_tags);
+
+        $this->assertSame(['person-1', 'teamseason-1'], $applied);
+        $this->assertEqualsCanonicalizing(['person-1', 'roster', 'teamseason-1'], $slugs);
+    }
+
+    /**
+     * Distinct tag slugs can share a display name; bulk conflict policy decides whether to attach them.
+     */
+    public function testAttachTagsKeepsDistinctSlugsWithTheSameDisplayName(): void
+    {
+        $service = $this->imageTaggingService();
+
+        $applied = $service->attachTags(2, [
+            ['slug' => 'shared-label-one', 'name' => 'Shared label'],
+            ['slug' => 'shared-label-two', 'name' => 'shared label'],
+        ]);
+
+        $image = TableRegistry::getTableLocator()->get('Images')->get(2, contain: ['ImageTags']);
+        $this->assertSame(['shared-label-one', 'shared-label-two'], $applied);
+        $this->assertEqualsCanonicalizing(
+            ['shared-label-one', 'shared-label-two'],
+            array_map(static fn($tag): string => (string)$tag->slug, $image->image_tags),
+        );
+    }
+
+    /**
      * Team tags use the canonical default display name.
      */
     public function testBuildTagsFromDataUsesTeamDisplayName(): void

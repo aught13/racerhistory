@@ -503,3 +503,75 @@ describe("initSearchBuilderUrlState (internal) via registerSearchBuilderUrlState
         jest.useRealTimers();
     });
 });
+
+describe("initializeSearchBuilderUrlState", () => {
+    test("restores URL criteria without clearing the SearchBuilder container", async () => {
+        const state = {
+            criteria: [
+                { condition: ">", data: "PProd", type: "num", value: ["100"] },
+            ],
+            logic: "AND",
+        };
+        window.history.replaceState(
+            {},
+            "",
+            `/?searchBuilder=${encodeURIComponent(JSON.stringify(state))}`,
+        );
+        const dt = makeFullDt({ state: { criteria: [], logic: "AND" } });
+        dt.on = jest.fn();
+        const { initializeSearchBuilderUrlState } =
+            await import("../../lib/datatables_searchbuilder_url_state.mjs");
+
+        initializeSearchBuilderUrlState(dt);
+        initializeSearchBuilderUrlState(dt);
+
+        expect(dt._rebuildMock).toHaveBeenCalledTimes(1);
+        expect(dt._rebuildMock).toHaveBeenCalledWith(state);
+        expect(dt._containerMock.empty).not.toHaveBeenCalled();
+        expect(dt.on).toHaveBeenCalledTimes(1);
+        expect(dt.on).toHaveBeenCalledWith(
+            "draw.dtSearchBuilderUrl",
+            expect.any(Function),
+        );
+    });
+
+    test("leaves the initial SearchBuilder unchanged without URL criteria", async () => {
+        const dt = makeFullDt();
+        dt.on = jest.fn();
+        const { initializeSearchBuilderUrlState } =
+            await import("../../lib/datatables_searchbuilder_url_state.mjs");
+
+        initializeSearchBuilderUrlState(dt);
+
+        expect(dt._rebuildMock).not.toHaveBeenCalled();
+        expect(dt._containerMock.empty).not.toHaveBeenCalled();
+        expect(dt.on).toHaveBeenCalledWith(
+            "draw.dtSearchBuilderUrl",
+            expect.any(Function),
+        );
+    });
+
+    test("waits for the SearchBuilder group to initialize", async () => {
+        const dt = makeFullDt({ noTopGroup: true });
+        let initHandler;
+        dt.one = jest.fn((event, handler) => {
+            initHandler = handler;
+        });
+        dt.on = jest.fn();
+        const { initializeSearchBuilderUrlState } =
+            await import("../../lib/datatables_searchbuilder_url_state.mjs");
+
+        initializeSearchBuilderUrlState(dt);
+
+        expect(dt.one).toHaveBeenCalledWith("init.dt", expect.any(Function));
+        expect(dt.on).not.toHaveBeenCalled();
+
+        dt._sbInstance.s.topGroup = {};
+        initHandler();
+
+        expect(dt.on).toHaveBeenCalledWith(
+            "draw.dtSearchBuilderUrl",
+            expect.any(Function),
+        );
+    });
+});

@@ -48,6 +48,8 @@ class BasketballBoxScoreImportControllerTest extends TestCase
             'csv_file',
             'raw_text',
             'source_type',
+            'source_team_index',
+            'applied_source_team_index',
             'team_rows',
             'opponent_rows',
             'team_box',
@@ -192,6 +194,7 @@ CSV;
             $this->assertResponseContains('Player Two');
             $this->assertResponseContains('name="team_rows[0][import]"');
             $this->assertResponseContains('name="source_type" value="csv"');
+            $this->assertResponseNotContains('name="source_team_index"');
         } finally {
             if (is_file($path)) {
                 unlink($path);
@@ -266,6 +269,95 @@ TEXT;
         $this->assertResponseContains('name="period_boxes[team_1][DRB]" value="4"');
         $this->assertResponseContains('name="game_results_selected[attendance]"');
         $this->assertResponseContains('name="game_results[official_1]"');
+        $this->assertResponseContains('name="source_team_index"');
+        $this->assertResponseContains('name="applied_source_team_index"');
+    }
+
+    /**
+     * Apply the user's selected source team without fetching the source again.
+     *
+     * @return void
+     */
+    public function testApplyTeamMappingUsesSelectedSourceTeam(): void
+    {
+        $text = <<<'TEXT'
+Official Basketball Box Score -- Game Totals
+VISITORS: Los Angeles Lakers
+Totals.............. 1-2 0-0 0-0 0 0 0 0 2 0 0 0 0 200
+HOME TEAM: Boston Celtics
+Totals.............. 2-4 0-0 0-0 0 0 0 0 4 0 0 0 0 200
+Officials: Referee A, Referee B
+TEXT;
+        $this->post('/admin/basketball-box-score-import/index/1', [
+            'intent' => 'apply_team_mapping',
+            'source_type' => 'text',
+            'raw_text' => $text,
+            'source_team_index' => '1',
+            'applied_source_team_index' => '',
+        ]);
+
+        $this->assertResponseOk();
+        $this->assertResponseContains('<option value="1" selected>');
+        $this->assertResponseContains('name="applied_source_team_index" value="1"');
+    }
+
+    /**
+     * Reject missing or invalid source-team selections and CSV mapping requests.
+     *
+     * @return void
+     */
+    public function testApplyTeamMappingRequiresValidSelectionAndNonCsvSource(): void
+    {
+        $this->post('/admin/basketball-box-score-import/index/1', [
+            'intent' => 'apply_team_mapping',
+            'source_type' => 'text',
+            'source_team_index' => '',
+        ]);
+        $this->assertResponseOk();
+        $this->assertResponseContains('Choose which source team represents the game team.');
+
+        $this->post('/admin/basketball-box-score-import/index/1', [
+            'intent' => 'apply_team_mapping',
+            'source_type' => 'text',
+            'source_team_index' => '2',
+        ]);
+        $this->assertResponseOk();
+        $this->assertResponseContains('Choose one of the detected source teams.');
+
+        $this->post('/admin/basketball-box-score-import/index/1', [
+            'intent' => 'apply_team_mapping',
+            'source_type' => 'csv',
+        ]);
+        $this->assertResponseOk();
+        $this->assertResponseContains('CSV rows already identify the team and opponent sides.');
+    }
+
+    /**
+     * Refresh the preview instead of saving when the selected mapping changed.
+     *
+     * @return void
+     */
+    public function testSaveWithChangedTeamMappingRefreshesPreview(): void
+    {
+        $text = <<<'TEXT'
+Official Basketball Box Score -- Game Totals
+VISITORS: Los Angeles Lakers
+Totals.............. 1-2 0-0 0-0 0 0 0 0 2 0 0 0 0 200
+HOME TEAM: Boston Celtics
+Totals.............. 2-4 0-0 0-0 0 0 0 0 4 0 0 0 0 200
+Officials: Referee A, Referee B
+TEXT;
+        $this->post('/admin/basketball-box-score-import/index/1', [
+            'intent' => 'save',
+            'source_type' => 'text',
+            'raw_text' => $text,
+            'source_team_index' => '1',
+            'applied_source_team_index' => '0',
+        ]);
+
+        $this->assertResponseOk();
+        $this->assertResponseContains('Apply the selected team mapping and review the preview before saving.');
+        $this->assertResponseContains('name="applied_source_team_index" value="1"');
     }
 
     /**
@@ -373,10 +465,11 @@ TEXT;
         ]);
 
         $this->assertResponseCode(302);
-        $this->assertStringContainsString(
-            'sport=basketball&team=1',
-            $this->_response->getHeaderLine('Location'),
-        );
+        $locationQuery = (string)parse_url($this->_response->getHeaderLine('Location'), PHP_URL_QUERY);
+        $redirectQuery = [];
+        parse_str($locationQuery, $redirectQuery);
+        $this->assertSame('basketball', $redirectQuery['sport'] ?? null);
+        $this->assertSame('Los Angeles Lakers', $redirectQuery['team'] ?? null);
         $seasonTotals = $this->fetchTable('StatBasketSeasonPerson')->get(1);
         self::assertSame(121, (int)$seasonTotals->PTS);
     }

@@ -229,6 +229,26 @@ class GamesControllerTest extends TestCase
         $this->enableCsrfToken();
         $this->enableSecurityToken();
 
+        $futureDate = new DateTimeImmutable('+30 days');
+        $futureYear = (int)$futureDate->format('Y');
+        $seasonsTable = $this->getTableLocator()->get('Seasons');
+        $season = $seasonsTable->newEntity([
+            'start' => $futureYear,
+            'end' => $futureYear,
+        ]);
+        $seasonsTable->saveOrFail($season);
+
+        $teamSeasonsTable = $this->getTableLocator()->get('TeamSeasons');
+        $teamSeason = $teamSeasonsTable->newEntity([
+            'team_id' => 1,
+            'season_id' => (int)$season->get('id'),
+            'semester' => 1,
+        ]);
+        $teamSeasonsTable->saveOrFail($teamSeason);
+        $teamSeasonId = (int)$teamSeason->get('id');
+
+        $data = [
+            'team_season_id' => $teamSeasonId,
         $today = new DateTimeImmutable('today');
         $futureDate = $today->modify('+30 days');
         $seasonsTable = $this->getTableLocator()->get('Seasons');
@@ -249,8 +269,8 @@ class GamesControllerTest extends TestCase
             'periods' => 2,
         ];
 
-        $this->post('/admin/games/add?team_season_id=2', $data);
-        $this->assertRedirectContains('/admin/games/add?team_season_id=2');
+        $this->post('/admin/games/add?team_season_id=' . $teamSeasonId, $data);
+        $this->assertRedirectContains('/admin/games/add?team_season_id=' . $teamSeasonId);
     }
 
     /**

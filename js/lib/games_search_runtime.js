@@ -5,7 +5,12 @@
  * Stimulus wiring lives in controllers/games_search_controller.js.
  */
 
-import { copySearchBuilderLinkToClipboard } from "./datatables_searchbuilder_url_state.mjs";
+import {
+    copySearchBuilderLinkToClipboard,
+    getSearchBuilderStateFromUrl,
+    initializeSearchBuilderUrlState,
+    restoreSearchBuilderStateFromUrl,
+} from "./datatables_searchbuilder_url_state.mjs";
 
 /** Track tables that are currently being initialized to prevent duplicates */
 const initializingTables = new Set();
@@ -124,63 +129,6 @@ function registerGamesDateFormat() {
         GAMES_DATE_FORMATS.forEach((format) => {
             datetime.call(dataTableNamespace, format);
         });
-    }
-}
-
-/**
- * Extract SearchBuilder state from URL query parameter.
- *
- * @returns {object|null} Parsed SearchBuilder state or null
- */
-function getSearchBuilderStateFromUrl() {
-    const params = new URLSearchParams(window.location.search);
-    const stateStr = params.get("searchBuilder");
-    if (!stateStr) {
-        return null;
-    }
-    try {
-        return JSON.parse(decodeURIComponent(stateStr));
-    } catch (err) {
-        console.warn("Failed to parse searchBuilder URL state:", err);
-        return null;
-    }
-}
-
-/**
- * Apply SearchBuilder state from URL after SearchBuilder is initialized.
- * Note: SearchBuilder 1.4.2 doesn't have setState(), so we rebuild with saved criteria.
- *
- * @param {object} dt DataTables instance
- * @returns {Promise<void>}
- */
-async function restoreSearchBuilderStateFromUrl(dt) {
-    if (!dt || !dt.searchBuilder) {
-        return;
-    }
-    const state = getSearchBuilderStateFromUrl();
-    if (state && state.criteria && Array.isArray(state.criteria)) {
-        try {
-            // Clear existing criteria by clearing the container
-            const container = dt.searchBuilder.container();
-            if (container) {
-                container.empty();
-            }
-
-            // Rebuild SearchBuilder (this clears the criteria builder UI)
-            dt.searchBuilder.rebuild();
-
-            // Note: Full programmatic restoration of criteria would require
-            // accessing internal SearchBuilder APIs or using StateRestore extension.
-            // For now, the URL is preserved so users can see the filter state was requested,
-            // but criteria won't visually restore until SearchBuilder exposes setState API.
-            console.log("SearchBuilder state in URL:", state);
-            await new Promise((resolve) => setTimeout(resolve, 0));
-        } catch (err) {
-            console.warn(
-                "Failed to restore SearchBuilder state from URL:",
-                err,
-            );
-        }
     }
 }
 
@@ -613,8 +561,7 @@ function setupGamesSearchBuilderUi(dt, table) {
 
     new window.$.fn.dataTable.SearchBuilder(dt, searchBuilderOptions);
     dt.searchBuilder.container().appendTo(window.$(slot));
-    dt.searchBuilder.rebuild();
-    // URL state restoration is now handled by the global extension
+    initializeSearchBuilderUrlState(dt);
 }
 
 /**

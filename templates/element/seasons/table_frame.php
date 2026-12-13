@@ -4,15 +4,15 @@
  * @var array<int,array<string,array<string,mixed>>> $recordSummaries
  * @var string|null $mode
  * @var string|null $teamFilter
- * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null} $publicScope
+ * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null} $publicScope
  * @var \App\View\AppView $this
  */
 $mode = $mode ?? 'standard';
 $teamFilter = $teamFilter ?? 'all';
-$publicScope = $publicScope ?? ['sportKey' => null, 'teamId' => null];
+$publicScope = $publicScope ?? ['sportKey' => null, 'teamId' => null, 'teamName' => null];
 $scopeQuery = [
     'sport' => $publicScope['sportKey'] ?? 'all',
-    'team' => $publicScope['teamId'] ?? 'all',
+    'team' => $publicScope['teamName'] ?? ($publicScope['teamId'] ?? 'all'),
 ];
 $genderFilter = $this->getRequest()->getQuery('gender');
 if (is_string($genderFilter) && in_array($genderFilter, ['M', 'F', 'C'], true)) {
@@ -246,11 +246,11 @@ $subheading = $isSplits ? 'Home, road, and neutral splits for each season.' : ''
                                         : trim((string)$seasonStart . '-' . (string)$seasonEnd, '-');
                                     $teamLabel = $teamSeason->team?->getDisplayName() ?? 'Team';
                                     $primarySummary = $recordSummaries[$teamSeason->id] ?? [];
-                                    $rowTeamId = (int)($teamSeason->team_id ?? 0);
+                                    $rowTeamName = (string)($teamSeason->team?->team_name ?? '');
                                     $rowSportKey = trim((string)($teamSeason->team?->sport_key ?? ''));
                                     $rowScopeQuery = $scopeQuery;
                                     $rowScopeQuery['sport'] = $rowSportKey !== '' ? strtolower($rowSportKey) : 'all';
-                                    $rowScopeQuery['team'] = $rowTeamId > 0 ? (string)$rowTeamId : 'all';
+                                    $rowScopeQuery['team'] = $rowTeamName !== '' ? $rowTeamName : 'all';
                                     ?>
                                     <tr>
                                         <td class="text-muted seasons-row-number"><?= $index + 1 ?></td>
