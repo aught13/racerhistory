@@ -12,9 +12,12 @@ use App\Service\PersonService;
 use App\Service\TaggingServiceFactory;
 use App\Service\TeamSeasonRosterService;
 use Cake\Controller\ComponentRegistry;
+use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\Http\Response;
 use Cake\Http\ServerRequest;
 use Cake\Log\Log;
+use InvalidArgumentException;
+use JsonException;
 use Laminas\Diactoros\UploadedFile;
 use Psr\Http\Message\UploadedFileInterface;
 use Throwable;
@@ -234,6 +237,7 @@ class ImagesController extends AppController
             'imageCount',
             $this->imagesAdminService->getTotalCount($this->getRequest()->getAttribute('identity')),
         );
+        $this->set($this->imagesAdminService->getBulkTagFormData());
         // Let Cake render the template normally (no explicit return of Response which caused blank output)
     }
 
@@ -275,6 +279,7 @@ class ImagesController extends AppController
             'searchValue' => trim((string)($request->getQuery('search')['value'] ?? '')),
             'orderDir' => $orderDir,
             'orderColumn' => $orderColumn,
+            'csrfToken' => (string)$request->getAttribute('csrfToken'),
         ], $request->getAttribute('identity'));
 
         return $this->json([
@@ -321,19 +326,19 @@ class ImagesController extends AppController
     }
 
     /**
-     * Render bulk upload UI for multiple images with per-file tags/context.
+     * Render bulk upload and post-upload tagging controls.
      */
     public function bulkUploadForm(): void
     {
         $this->getRequest()->allowMethod(['get']);
 
-        $this->set($this->imagesAdminService->getBulkUploadFormData());
+        $this->set($this->imagesAdminService->getBulkTagFormData());
 
         $this->viewBuilder()->setTemplate('bulk_upload');
     }
 
     /**
-     * Accept multiple uploads in one request with per-file tags/context.
+     * Accept multiple uploads in one request.
      */
     public function bulkUpload(): Response
     {
@@ -539,6 +544,132 @@ class ImagesController extends AppController
         $deleted = (int)($result['deleted'] ?? 0);
 
         $this->Flash->success("Deleted {$deleted} image(s)");
+
+        return $this->redirect(['action' => 'index']);
+    }
+
+    /**
+     * Add tags to selected images or render a per-image conflict resolution step.
+     */
+    public function bulkTags(): ?Response
+    {
+        $request = $this->getRequest();
+        $request->allowMethod(['post']);
+        $expectsJson = str_contains(
+            strtolower($request->getHeaderLine('Accept')),
+            'application/json',
+        );
+
+        $submitted = (array)$request->getData();
+        $rawImageIds = $submitted['image_ids'] ?? null;
+        $imageIdValue = is_string($rawImageIds) ? $rawImageIds : '';
+        $imageIds = $imageIdValue !== '' ? explode(',', $imageIdValue) : [];
+        $confirmConflicts = (string)($submitted['confirm_conflicts'] ?? '') === '1';
+        $resolutions = $submitted['resolutions'] ?? [];
+        if (!is_array($resolutions)) {
+            $resolutions = [];
+        }
+        unset($submitted['image_ids'], $submitted['confirm_conflicts'], $submitted['resolutions']);
+
+        try {
+            if ($confirmConflicts) {
+                $rawTagData = $submitted['tag_data'] ?? null;
+                unset($submitted['tag_data']);
+                if (!is_string($rawTagData)) {
+                    throw new InvalidArgumentException('The tag selection could not be restored. Please try again.');
+                }
+                $tagData = json_decode($rawTagData, true, 512, JSON_THROW_ON_ERROR);
+                if (!is_array($tagData)) {
+                    throw new InvalidArgumentException('The tag selection could not be restored. Please try again.');
+                }
+            } else {
+                $tagFields = [
+                    'person_select',
+                    'team_select',
+                    'teamseason_select',
+                    'game_select',
+                    'site_select',
+                    'opponent_select',
+                    'sport_select',
+                    'roster_select',
+                    'tags',
+                    'preset_tags',
+                ];
+                $tagData = array_intersect_key($submitted, array_flip($tagFields));
+
+                $conflicts = $this->imagesAdminService->getBulkTagConflicts(
+                    $imageIds,
+                    $tagData,
+                    $request->getAttribute('identity'),
+                );
+                if ($conflicts !== []) {
+                    $tagDataJson = json_encode(
+                        $tagData,
+                        JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT,
+                    );
+                    $isAjax = $expectsJson;
+                    $this->set(compact('conflicts', 'tagDataJson', 'imageIdValue', 'isAjax'));
+                    $this->viewBuilder()->setTemplate('bulk_tag_conflicts');
+                    if ($expectsJson) {
+                        $this->viewBuilder()->disableAutoLayout();
+                        $this->response = $this->getResponse()
+                            ->withStatus(409)
+                            ->withType('text/html');
+                    }
+
+                    return null;
+                }
+            }
+
+            $updatedCount = $this->imagesAdminService->applyTagsToImages(
+                $imageIds,
+                $tagData,
+                $request->getAttribute('identity'),
+                $resolutions,
+            );
+        } catch (JsonException) {
+            if ($expectsJson) {
+                return $this->json([
+                    'success' => false,
+                    'error' => 'The tag selection could not be restored. Please try again.',
+                ])->withStatus(400);
+            }
+            $this->Flash->error('The tag selection could not be restored. Please try again.');
+
+            return $this->redirect(['action' => 'index']);
+        } catch (InvalidArgumentException $exception) {
+            if ($expectsJson) {
+                return $this->json([
+                    'success' => false,
+                    'error' => $exception->getMessage(),
+                ])->withStatus(422);
+            }
+            $this->Flash->error($exception->getMessage());
+
+            return $this->redirect(['action' => 'index']);
+        } catch (RecordNotFoundException) {
+            if ($expectsJson) {
+                return $this->json([
+                    'success' => false,
+                    'error' => 'One or more selected images or tags are unavailable. No tags were changed.',
+                ])->withStatus(404);
+            }
+            $this->Flash->error('One or more selected images or tags are unavailable. No tags were changed.');
+
+            return $this->redirect(['action' => 'index']);
+        }
+
+        if ($expectsJson) {
+            return $this->json([
+                'success' => true,
+                'updatedCount' => $updatedCount,
+            ]);
+        }
+
+        $this->Flash->success(sprintf(
+            'Bulk tags applied to %d image(s).',
+            $updatedCount,
+        ));
 
         return $this->redirect(['action' => 'index']);
     }

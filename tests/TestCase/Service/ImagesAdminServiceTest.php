@@ -26,6 +26,7 @@ use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\Log\Log;
 use Cake\ORM\TableRegistry;
 use Cake\TestSuite\TestCase;
+use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use Stringable;
 
@@ -274,6 +275,357 @@ class ImagesAdminServiceTest extends TestCase
         $this->assertNotEmpty($response['data']);
         $this->assertStringContainsString('<img', $response['data'][0]['preview']);
         $this->assertStringContainsString('Edit', $response['data'][0]['actions']);
+        $this->assertStringContainsString('data-controller="tag-modal"', $response['data'][0]['actions']);
+        $this->assertStringContainsString('>Tag</button>', $response['data'][0]['actions']);
+    }
+
+    /**
+     * The image list exposes selectable rows and safely escaped tag labels.
+     */
+    public function testBuildIndexDataTablesResponseIncludesImageTags(): void
+    {
+        $imagesTable = TableRegistry::getTableLocator()->get('Images');
+        $tagsTable = TableRegistry::getTableLocator()->get('ImageTags');
+        $tag = $tagsTable->newEntity([
+            'name' => '<img src=x onerror=alert(1)>',
+            'slug' => 'unsafe-tag',
+        ]);
+        $tagsTable->saveOrFail($tag);
+        $imagesTable->ImageTags->link($imagesTable->get(1), [$tag]);
+
+        $response = $this->service->buildIndexDataTablesResponse([
+            'searchValue' => 'seed.png',
+            'orderDir' => 'asc',
+            'orderColumn' => 'id',
+        ], [
+            'id' => 1,
+            'role' => 'admin',
+            'role_id' => 1,
+            'status' => 'active',
+            'active' => true,
+        ]);
+
+        $this->assertCount(1, $response['data']);
+        $row = $response['data'][0];
+        $this->assertSame(1, $row['id']);
+        $this->assertStringContainsString('js-admin-image-select', $row['select']);
+        $this->assertStringContainsString('value="1"', $row['select']);
+        $this->assertStringContainsString('&lt;img', $row['tags']);
+        $this->assertStringNotContainsString('<img src=x', $row['tags']);
+    }
+
+    /**
+     * Existing tags are preserved and repeated bulk application stays idempotent.
+     */
+    public function testApplyTagsToImagesPreservesExistingTagsAndAvoidsDuplicates(): void
+    {
+        $adminIdentity = [
+            'id' => 1,
+            'role' => 'admin',
+            'role_id' => 1,
+            'status' => 'active',
+            'active' => true,
+        ];
+
+        $this->assertSame(2, $this->service->applyTagsToImages(
+            [1, '1', '', 2],
+            [
+                'person_select' => [1],
+                'teamseason_select' => 1,
+            ],
+            $adminIdentity,
+        ));
+        $this->assertSame(2, $this->service->applyTagsToImages(
+            [1, 2],
+            [
+                'person_select' => [1],
+                'teamseason_select' => 1,
+            ],
+            $adminIdentity,
+        ));
+
+        $imagesTable = TableRegistry::getTableLocator()->get('Images');
+        $imageOne = $imagesTable->get(1, contain: ['ImageTags']);
+        $imageTwo = $imagesTable->get(2, contain: ['ImageTags']);
+        $imageOneSlugs = array_map(static fn($tag): string => (string)$tag->slug, $imageOne->image_tags);
+        $imageTwoSlugs = array_map(static fn($tag): string => (string)$tag->slug, $imageTwo->image_tags);
+
+        $this->assertEqualsCanonicalizing(['person-1', 'roster', 'teamseason-1'], $imageOneSlugs);
+        $this->assertEqualsCanonicalizing(['person-1', 'teamseason-1'], $imageTwoSlugs);
+    }
+
+    /**
+     * Single-value conflicts can be kept or updated independently for each image.
+     */
+    public function testApplyTagsToImagesResolvesTeamSeasonConflictsPerImage(): void
+    {
+        $adminIdentity = [
+            'id' => 1,
+            'role' => 'admin',
+            'role_id' => 1,
+            'status' => 'active',
+            'active' => true,
+        ];
+        $displayName = (new TeamSeasonService())->getDisplayLabel(1);
+        $tagsTable = TableRegistry::getTableLocator()->get('ImageTags');
+        $existingTag = $tagsTable->newEntity([
+            'name' => $displayName,
+            'slug' => 'teamseason-999',
+        ]);
+        $tagsTable->saveOrFail($existingTag);
+        $imagesTable = TableRegistry::getTableLocator()->get('Images');
+        $imagesTable->ImageTags->link($imagesTable->get(2), [$existingTag]);
+
+        $conflicts = $this->service->getBulkTagConflicts(
+            [2],
+            ['teamseason_select' => 1],
+            $adminIdentity,
+        );
+        $this->assertCount(1, $conflicts);
+        $this->assertSame(2, $conflicts[0]['imageId']);
+        $this->assertSame('teamseason-999', $conflicts[0]['categories']['teamseason']['existing'][0]['slug']);
+        $this->assertSame('teamseason-1', $conflicts[0]['categories']['teamseason']['incoming'][0]['slug']);
+
+        $this->assertSame(1, $this->service->applyTagsToImages(
+            [2],
+            ['teamseason_select' => 1],
+            $adminIdentity,
+            [2 => ['teamseason' => 'keep_existing']],
+        ));
+        $image = $imagesTable->get(2, contain: ['ImageTags']);
+        $this->assertSame(['teamseason-999'], array_map(
+            static fn($tag): string => (string)$tag->slug,
+            $image->image_tags,
+        ));
+
+        $this->service->applyTagsToImages(
+            [2],
+            ['teamseason_select' => 1],
+            $adminIdentity,
+            [2 => ['teamseason' => 'update']],
+        );
+        $image = $imagesTable->get(2, contain: ['ImageTags']);
+        $this->assertSame(['teamseason-1'], array_map(
+            static fn($tag): string => (string)$tag->slug,
+            $image->image_tags,
+        ));
+    }
+
+    /**
+     * A team conflict is resolved only on the image that already has a team tag.
+     */
+    public function testApplyTagsToImagesResolvesTeamConflictsPerImage(): void
+    {
+        $adminIdentity = [
+            'id' => 1,
+            'role' => 'admin',
+            'role_id' => 1,
+            'status' => 'active',
+            'active' => true,
+        ];
+        $tagsTable = TableRegistry::getTableLocator()->get('ImageTags');
+        $existingTag = $tagsTable->newEntity(['name' => 'Old Team', 'slug' => 'team-999']);
+        $tagsTable->saveOrFail($existingTag);
+        $imagesTable = TableRegistry::getTableLocator()->get('Images');
+        $imagesTable->ImageTags->link($imagesTable->get(1), [$existingTag]);
+        $data = ['team_select' => 1];
+
+        $conflicts = $this->service->getBulkTagConflicts([1, 2], $data, $adminIdentity);
+        $this->assertCount(1, $conflicts);
+        $this->assertSame(1, $conflicts[0]['imageId']);
+        $this->assertSame('team', array_key_first($conflicts[0]['categories']));
+
+        $this->assertSame(2, $this->service->applyTagsToImages(
+            [1, 2],
+            $data,
+            $adminIdentity,
+            [1 => ['team' => 'keep_existing']],
+        ));
+        $imageOne = $imagesTable->get(1, contain: ['ImageTags']);
+        $imageTwo = $imagesTable->get(2, contain: ['ImageTags']);
+        $this->assertContains('team-999', array_map(
+            static fn($tag): string => (string)$tag->slug,
+            $imageOne->image_tags,
+        ));
+        $this->assertContains('team-1', array_map(
+            static fn($tag): string => (string)$tag->slug,
+            $imageTwo->image_tags,
+        ));
+
+        $this->service->applyTagsToImages(
+            [1, 2],
+            $data,
+            $adminIdentity,
+            [1 => ['team' => 'update']],
+        );
+        $imageOne = $imagesTable->get(1, contain: ['ImageTags']);
+        $this->assertNotContains('team-999', array_map(
+            static fn($tag): string => (string)$tag->slug,
+            $imageOne->image_tags,
+        ));
+        $this->assertContains('team-1', array_map(
+            static fn($tag): string => (string)$tag->slug,
+            $imageOne->image_tags,
+        ));
+    }
+
+    /**
+     * Existing people can be kept while a different selected person is added or replaces them.
+     */
+    public function testApplyTagsToImagesSupportsPersonConflictChoices(): void
+    {
+        $adminIdentity = [
+            'id' => 1,
+            'role' => 'admin',
+            'role_id' => 1,
+            'status' => 'active',
+            'active' => true,
+        ];
+        $data = ['person_select' => [2]];
+        $conflicts = $this->service->getBulkTagConflicts([1], $data, $adminIdentity);
+        $this->assertSame('person', array_key_first($conflicts[0]['categories']));
+
+        $imagesTable = TableRegistry::getTableLocator()->get('Images');
+        $this->service->applyTagsToImages([1], $data, $adminIdentity, [
+            1 => ['person' => 'keep_existing'],
+        ]);
+        $image = $imagesTable->get(1, contain: ['ImageTags']);
+        $this->assertContains('person-1', array_map(
+            static fn($tag): string => (string)$tag->slug,
+            $image->image_tags,
+        ));
+        $this->assertNotContains('person-2', array_map(
+            static fn($tag): string => (string)$tag->slug,
+            $image->image_tags,
+        ));
+
+        $this->service->applyTagsToImages([1], $data, $adminIdentity, [
+            1 => ['person' => 'add'],
+        ]);
+        $image = $imagesTable->get(1, contain: ['ImageTags']);
+        $this->assertContains('person-1', array_map(
+            static fn($tag): string => (string)$tag->slug,
+            $image->image_tags,
+        ));
+        $this->assertContains('person-2', array_map(
+            static fn($tag): string => (string)$tag->slug,
+            $image->image_tags,
+        ));
+    }
+
+    /**
+     * Replacing a person removes the previous person tag but preserves unrelated tags.
+     */
+    public function testApplyTagsToImagesReplacesPersonTags(): void
+    {
+        $this->service->applyTagsToImages([1], ['person_select' => [2]], [
+            'id' => 1,
+            'role' => 'admin',
+            'role_id' => 1,
+            'status' => 'active',
+            'active' => true,
+        ], [
+            1 => ['person' => 'replace'],
+        ]);
+
+        $image = TableRegistry::getTableLocator()->get('Images')->get(1, contain: ['ImageTags']);
+        $slugs = array_map(static fn($tag): string => (string)$tag->slug, $image->image_tags);
+        $this->assertNotContains('person-1', $slugs);
+        $this->assertContains('person-2', $slugs);
+        $this->assertContains('roster', $slugs);
+    }
+
+    /**
+     * Roster tags and multiple tags in a single-value category are rejected in bulk mode.
+     */
+    public function testApplyTagsToImagesRejectsRosterAndMultipleSingleValueTags(): void
+    {
+        $adminIdentity = [
+            'id' => 1,
+            'role' => 'admin',
+            'role_id' => 1,
+            'status' => 'active',
+            'active' => true,
+        ];
+
+        try {
+            $this->service->getBulkTagConflicts([1], ['roster_select' => 1], $adminIdentity);
+            $this->fail('Expected roster selection to be rejected in bulk mode.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame('Roster entries cannot be bulk tagged.', $exception->getMessage());
+        }
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->service->getBulkTagConflicts([1], [
+            'tags' => 'team-1, team-2',
+        ], $adminIdentity);
+    }
+
+    /**
+     * Invalid IDs are rejected before any image can be changed.
+     */
+    public function testApplyTagsToImagesRejectsInvalidIds(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->service->applyTagsToImages([1, 'not-an-id'], ['teamseason_select' => 1], [
+            'id' => 1,
+            'role' => 'admin',
+            'role_id' => 1,
+            'status' => 'active',
+            'active' => true,
+        ]);
+    }
+
+    /**
+     * A missing tag prevents the entire bulk operation from changing images.
+     */
+    public function testApplyTagsToImagesRejectsEmptyTagSelection(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->service->applyTagsToImages([1], [], [
+            'id' => 1,
+            'role' => 'admin',
+            'role_id' => 1,
+            'status' => 'active',
+            'active' => true,
+        ]);
+    }
+
+    /**
+     * A selection containing an image outside the identity scope is rejected as a whole.
+     */
+    public function testApplyTagsToImagesEnforcesUpdateScopeForEveryImage(): void
+    {
+        try {
+            $this->service->applyTagsToImages([1, 2], ['teamseason_select' => 1], [
+                'id' => 3,
+                'role' => 'blogger',
+                'role_id' => 2,
+                'status' => 'active',
+                'active' => true,
+            ]);
+            $this->fail('Expected an inaccessible image to reject the bulk operation.');
+        } catch (RecordNotFoundException) {
+            $image = TableRegistry::getTableLocator()->get('Images')->get(2, contain: ['ImageTags']);
+            $this->assertSame([], $image->image_tags);
+        }
+    }
+
+    /**
+     * The bulk form receives the same selector data as individual image tagging.
+     */
+    public function testGetBulkTagFormData(): void
+    {
+        $data = $this->service->getBulkTagFormData();
+
+        $this->assertNotEmpty($data['teams']);
+        $this->assertNotEmpty($data['teamSeasons']);
+        $this->assertNotEmpty($data['games']);
+        $this->assertArrayHasKey('sites', $data);
+        $this->assertArrayHasKey('opponents', $data);
+        $this->assertNotEmpty($data['sports']);
+        $this->assertSame([], $data['currentTags']);
+        $this->assertSame('', $data['tagString']);
     }
 
     /**

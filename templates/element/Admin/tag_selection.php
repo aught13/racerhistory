@@ -9,6 +9,7 @@ use App\Service\TeamSeasonRosterService;
  * @var mixed $idPrefix
  * @var mixed $tagSelection
  * @var mixed $tagString
+ * @var mixed $showRoster
  * @var array<string,string> $presetTags
  * @var array<\App\Model\Entity\Team> $teams <-- Add these
  * @var array<\App\Model\Entity\TeamSeason> $teamSeasons
@@ -33,6 +34,7 @@ $currentTags = is_iterable($currentTags ?? []) ? $currentTags : [];
 $presetTags = is_array($presetTags ?? null) ? $presetTags : [];
 $tagStringValue = (string)($tagString ?? '');
 $showTeamId = !empty($showTeamId);
+$showRoster = !isset($showRoster) || (bool)$showRoster;
 $selectedPresetTags = [];
 foreach ($currentTags as $tag) {
     $slug = (string)($tag->slug ?? $tag['slug'] ?? '');
@@ -326,10 +328,14 @@ $initialRosterIdVal = h((int)($initialRosterId ?? 0));
     <div class="col-md-6 mb-3">
         <label class="form-label">Team Season Roster Entry</label>
         <div id="<?= h($id('selectedRoster')) ?>" class="d-flex flex-wrap gap-2 mb-2" data-initial-label="<?= h($selectedRosterLabel) ?>"></div>
-        <select name="roster_select" id="<?= h($id('roster_select')) ?>" class="form-select" data-tag-selection-target="rosterSelect" <?= $initialPersonCount === 1 ? '' : 'disabled' ?> >
+        <select name="roster_select" id="<?= h($id('roster_select')) ?>" class="form-select" data-tag-selection-target="rosterSelect" <?= $showRoster && $initialPersonCount === 1 ? '' : 'disabled' ?> >
             <option value="">-- select roster entry --</option>
         </select>
-        <div class="form-text">Must select a Person first. Other tags cannot be set when a Roster entry is selected.</div>
+        <div class="form-text">
+            <?= $showRoster
+                ? 'Must select a Person first. Other tags cannot be set when a Roster entry is selected.'
+                : 'Roster entries cannot be bulk tagged. Select people and team seasons separately.' ?>
+        </div>
     </div>
 </div>
 
