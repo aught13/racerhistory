@@ -149,55 +149,53 @@ describe("admin-image-bulk-upload controller", () => {
 
     test("post-upload bulk tagging is hidden until success and applies to selected images", async () => {
         const controller = application.controllers.find(
-        (item) => item.identifier === "admin-image-bulk-upload",
+            (item) => item.identifier === "admin-image-bulk-upload",
         );
         const input = document.getElementById("uploads");
         Object.defineProperty(input, "files", {
-        configurable: true,
-        value: [new File(["a"], "uploaded.png", { type: "image/png" })],
+            configurable: true,
+            value: [new File(["a"], "uploaded.png", { type: "image/png" })],
         });
         input.dispatchEvent(new Event("change", { bubbles: true }));
 
         expect(document.getElementById("postUploadSection").hidden).toBe(true);
         expect(
-        document.querySelector("#uploadStatus .tag-modal-trigger"),
+            document.querySelector("#uploadStatus .tag-modal-trigger"),
         ).toBeNull();
 
         fetch
-        .mockResolvedValueOnce({
-            headers: { get: () => "application/json" },
-            json: async () => ({
-                success: true,
-                results: [
-                    {
-                        success: true,
-                        name: "uploaded.png",
-                        image: { id: 123 },
-                    },
-                ],
-            }),
-        })
-        .mockResolvedValueOnce({
-            ok: true,
-            headers: { get: () => "application/json" },
-            json: async () => ({ success: true, updatedCount: 1 }),
-        });
+            .mockResolvedValueOnce({
+                headers: { get: () => "application/json" },
+                json: async () => ({
+                    success: true,
+                    results: [
+                        {
+                            success: true,
+                            name: "uploaded.png",
+                            image: { id: 123 },
+                        },
+                    ],
+                }),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                headers: { get: () => "application/json" },
+                json: async () => ({ success: true, updatedCount: 1 }),
+            });
 
         document.getElementById("uploadAll").click();
         await flushPromises();
         await flushPromises();
 
-        expect(document.getElementById("postUploadSection").hidden).toBe(
-        false,
-        );
+        expect(document.getElementById("postUploadSection").hidden).toBe(false);
         const editTagsButton = document.querySelector(
-        "#uploadStatus .tag-modal-trigger button",
+            "#uploadStatus .tag-modal-trigger button",
         );
         expect(editTagsButton.textContent).toBe("Edit Tags");
         expect(
-        editTagsButton
-            .closest(".tag-modal-trigger")
-            .getAttribute("data-tag-modal-csrf-token-value"),
+            editTagsButton
+                .closest(".tag-modal-trigger")
+                .getAttribute("data-tag-modal-csrf-token-value"),
         ).toBe("test-csrf-token");
 
         const modeButton = document.getElementById("bulkTagModeButton");
@@ -206,44 +204,43 @@ describe("admin-image-bulk-upload controller", () => {
         expect(document.getElementById("bulkTagPanel").hidden).toBe(false);
 
         const imageCheckbox = document.querySelector(
-        ".js-bulk-upload-image-select",
+            ".js-bulk-upload-image-select",
         );
         expect(imageCheckbox).not.toBeNull();
         imageCheckbox.checked = true;
         imageCheckbox.dispatchEvent(new Event("change", { bubbles: true }));
         await flushPromises();
 
+        expect(document.querySelector('[name="image_ids"]').value).toBe("123");
         expect(
-        document.querySelector('[name="image_ids"]').value,
-        ).toBe("123");
-        expect(
-        document.querySelector(
-            '[data-admin-image-bulk-upload-target="selectedCount"]',
-        ).textContent,
+            document.querySelector(
+                '[data-admin-image-bulk-upload-target="selectedCount"]',
+            ).textContent,
         ).toBe("1 image selected");
 
-        document.querySelector("#bulkUploadTagsForm textarea[name='tags']").value =
-        "upload-shared-tag";
+        document.querySelector(
+            "#bulkUploadTagsForm textarea[name='tags']",
+        ).value = "upload-shared-tag";
         document
-        .getElementById("bulkUploadTagsForm")
-        .dispatchEvent(
-            new Event("submit", { bubbles: true, cancelable: true }),
-        );
+            .getElementById("bulkUploadTagsForm")
+            .dispatchEvent(
+                new Event("submit", { bubbles: true, cancelable: true }),
+            );
         await flushPromises();
         await flushPromises();
 
         expect(fetch.mock.calls[1][0]).toContain("/admin/images/bulk-tags");
         expect(fetch.mock.calls[1][1].body.get("image_ids")).toBe("123");
         expect(fetch.mock.calls[1][1].body.get("tags")).toBe(
-        "upload-shared-tag",
+            "upload-shared-tag",
         );
         expect(fetch.mock.calls[1][1].headers["X-CSRF-Token"]).toBe(
-        "test-csrf-token",
+            "test-csrf-token",
         );
         expect(
-        document.querySelector(
-            '[data-admin-image-bulk-upload-target="bulkTagStatus"]',
-        ).textContent,
+            document.querySelector(
+                '[data-admin-image-bulk-upload-target="bulkTagStatus"]',
+            ).textContent,
         ).toContain("Tags applied to 1 image(s).");
         expect(imageCheckbox.checked).toBe(false);
         expect(document.querySelector('[name="image_ids"]').value).toBe("");
@@ -252,16 +249,20 @@ describe("admin-image-bulk-upload controller", () => {
 
     test("bulk tag conflict markup can be resolved without leaving upload results", async () => {
         const controller = application.controllers.find(
-        (item) => item.identifier === "admin-image-bulk-upload",
+            (item) => item.identifier === "admin-image-bulk-upload",
         );
         const results = [
-        { success: true, name: "uploaded.png", image: { id: 55 } },
+            { success: true, name: "uploaded.png", image: { id: 55 } },
         ];
-        controller.showStatus("success", "Uploaded.", controller.buildDetails(results));
+        controller.showStatus(
+            "success",
+            "Uploaded.",
+            controller.buildDetails(results),
+        );
         controller.setUploadedImageIds(["55"]);
         controller.toggleBulkTagMode({ preventDefault: jest.fn() });
         const imageCheckbox = document.querySelector(
-        ".js-bulk-upload-image-select",
+            ".js-bulk-upload-image-select",
         );
         imageCheckbox.checked = true;
         controller.handleUploadedImageSelection({ target: imageCheckbox });
@@ -269,70 +270,70 @@ describe("admin-image-bulk-upload controller", () => {
         expect(controller.selectedUploadedImageIds.has("55")).toBe(true);
 
         const conflictForm =
-        '<form id="image-bulk-tag-conflicts-form" action="/admin/images/bulk-tags" data-action="submit->admin-image-bulk-upload#applyBulkTagConflicts">' +
-        '<input name="image_ids" value="55"><input name="tag_data" value="{}">' +
-        '<input name="confirm_conflicts" value="1">' +
-        '<select name="resolutions[55][team]"><option value="update" selected>Update</option></select>' +
-        '<button type="submit">Apply resolved tags</button></form>';
+            '<form id="image-bulk-tag-conflicts-form" action="/admin/images/bulk-tags" data-action="submit->admin-image-bulk-upload#applyBulkTagConflicts">' +
+            '<input name="image_ids" value="55"><input name="tag_data" value="{}">' +
+            '<input name="confirm_conflicts" value="1">' +
+            '<select name="resolutions[55][team]"><option value="update" selected>Update</option></select>' +
+            '<button type="submit">Apply resolved tags</button></form>';
         fetch
-        .mockResolvedValueOnce({
-            status: 409,
-            ok: false,
-            headers: { get: () => "text/html; charset=utf-8" },
-            text: async () => conflictForm,
-        })
-        .mockResolvedValueOnce({
-            status: 200,
-            ok: true,
-            headers: { get: () => "application/json" },
-            json: async () => ({ success: true, updatedCount: 1 }),
-        });
+            .mockResolvedValueOnce({
+                status: 409,
+                ok: false,
+                headers: { get: () => "text/html; charset=utf-8" },
+                text: async () => conflictForm,
+            })
+            .mockResolvedValueOnce({
+                status: 200,
+                ok: true,
+                headers: { get: () => "application/json" },
+                json: async () => ({ success: true, updatedCount: 1 }),
+            });
 
         await controller.applyBulkTags({ preventDefault: jest.fn() });
         await flushPromises();
         expect(
-        document.getElementById("bulkTagConflictContainer").innerHTML,
+            document.getElementById("bulkTagConflictContainer").innerHTML,
         ).toContain("image-bulk-tag-conflicts-form");
 
         const resolutionForm = document.getElementById(
-        "image-bulk-tag-conflicts-form",
+            "image-bulk-tag-conflicts-form",
         );
         resolutionForm.dispatchEvent(
-        new Event("submit", { bubbles: true, cancelable: true }),
+            new Event("submit", { bubbles: true, cancelable: true }),
         );
         await flushPromises();
         await flushPromises();
 
         expect(fetch.mock.calls[1][1].body.get("confirm_conflicts")).toBe("1");
         expect(fetch.mock.calls[1][1].body.get("resolutions[55][team]")).toBe(
-        "update",
+            "update",
         );
         expect(
-        document.getElementById("bulkTagConflictContainer").innerHTML,
+            document.getElementById("bulkTagConflictContainer").innerHTML,
         ).toBe("");
         expect(document.getElementById("uploadStatus").textContent).toContain(
-        "uploaded.png",
+            "uploaded.png",
         );
     });
 
     test("duplicate upload results keep one image selected while any matching row remains checked", () => {
         const controller = application.controllers.find(
-        (item) => item.identifier === "admin-image-bulk-upload",
+            (item) => item.identifier === "admin-image-bulk-upload",
         );
         const results = [
-        { success: true, name: "first.png", image: { id: 77 } },
-        { success: true, name: "duplicate.png", image: { id: 77 } },
+            { success: true, name: "first.png", image: { id: 77 } },
+            { success: true, name: "duplicate.png", image: { id: 77 } },
         ];
         controller.showStatus(
-        "success",
-        "Uploaded.",
-        controller.buildDetails(results),
+            "success",
+            "Uploaded.",
+            controller.buildDetails(results),
         );
         controller.setUploadedImageIds(["77", "77"]);
         controller.toggleBulkTagMode({ preventDefault: jest.fn() });
 
         const checkboxes = Array.from(
-        document.querySelectorAll(".js-bulk-upload-image-select"),
+            document.querySelectorAll(".js-bulk-upload-image-select"),
         );
         checkboxes[0].checked = true;
         controller.handleUploadedImageSelection({ target: checkboxes[0] });
@@ -344,9 +345,9 @@ describe("admin-image-bulk-upload controller", () => {
         expect(controller.selectedUploadedImageIds).toEqual(new Set(["77"]));
         expect(document.querySelector('[name="image_ids"]').value).toBe("77");
         expect(
-        document.querySelector(
-            '[data-admin-image-bulk-upload-target="selectedCount"]',
-        ).textContent,
+            document.querySelector(
+                '[data-admin-image-bulk-upload-target="selectedCount"]',
+            ).textContent,
         ).toBe("1 image selected");
     });
 
@@ -566,9 +567,7 @@ describe("admin-image-bulk-upload controller", () => {
         const applyRequest = global.fetch.mock.calls.find(([url]) =>
             String(url).includes("/admin/tags/apply/images/100"),
         );
-        expect(applyRequest[1].headers["X-CSRF-Token"]).toBe(
-            "test-csrf-token",
-        );
+        expect(applyRequest[1].headers["X-CSRF-Token"]).toBe("test-csrf-token");
 
         // Second click -> should fetch modal markup again.
         triggerButton.click();

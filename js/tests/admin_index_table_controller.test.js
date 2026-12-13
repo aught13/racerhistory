@@ -230,9 +230,9 @@ describe("admin-index-table controller (image bulk tagging)", () => {
         expect(capturedOptions.columns[0].data).toBe("select");
         expect(capturedOptions.columns[0].visible).toBe(false);
         expect(columnApi.visible).toHaveBeenLastCalledWith(false);
-        expect(capturedOptions.columns.some((column) => column.data === "tags")).toBe(
-            true,
-        );
+        expect(
+            capturedOptions.columns.some((column) => column.data === "tags"),
+        ).toBe(true);
         const modeButton = document.querySelector(
             '[data-admin-index-table-target="bulkTagModeButton"]',
         );
@@ -294,9 +294,9 @@ describe("admin-index-table controller (image bulk tagging)", () => {
         redrawnRow.innerHTML =
             '<td><input type="checkbox" class="js-admin-image-select" value="12"></td>';
         capturedOptions.rowCallback(redrawnRow, { id: 12 });
-        expect(
-            redrawnRow.querySelector(".js-admin-image-select").checked,
-        ).toBe(true);
+        expect(redrawnRow.querySelector(".js-admin-image-select").checked).toBe(
+            true,
+        );
 
         clearButton.dispatchEvent(
             new Event("click", { bubbles: true, cancelable: true }),
@@ -307,9 +307,9 @@ describe("admin-index-table controller (image bulk tagging)", () => {
         expect(checkbox.checked).toBe(false);
 
         capturedOptions.rowCallback(redrawnRow, { id: 12 });
-        expect(
-            redrawnRow.querySelector(".js-admin-image-select").checked,
-        ).toBe(false);
+        expect(redrawnRow.querySelector(".js-admin-image-select").checked).toBe(
+            false,
+        );
 
         modeButton.dispatchEvent(
             new Event("click", { bubbles: true, cancelable: true }),

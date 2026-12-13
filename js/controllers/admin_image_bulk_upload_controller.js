@@ -274,9 +274,7 @@ export default class extends Controller {
                 ),
             )
                 .map((checkbox) => String(checkbox.value))
-                .filter((selectedId) =>
-                    this.uploadedImageIds.has(selectedId),
-                ),
+                .filter((selectedId) => this.uploadedImageIds.has(selectedId)),
         );
         this.updateBulkTagSelection();
     }
@@ -302,8 +300,7 @@ export default class extends Controller {
             ).join(",");
         }
         if (this.hasSelectedCountTarget) {
-            this.selectedCountTarget.textContent =
-                `${selectedCount} image${selectedCount === 1 ? "" : "s"} selected`;
+            this.selectedCountTarget.textContent = `${selectedCount} image${selectedCount === 1 ? "" : "s"} selected`;
         }
         if (this.hasClearSelectionButtonTarget) {
             this.clearSelectionButtonTarget.disabled = selectedCount === 0;

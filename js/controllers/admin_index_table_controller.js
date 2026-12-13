@@ -367,12 +367,7 @@ export default class extends Controller {
         const config = this.pageConfig;
         const tableElement = this.configuredTableElement;
 
-        if (
-            !jq ||
-            typeof jq !== "function" ||
-            !tableElement ||
-            !config
-        ) {
+        if (!jq || typeof jq !== "function" || !tableElement || !config) {
             return;
         }
 
@@ -462,13 +457,13 @@ export default class extends Controller {
     hasImageBulkTargets() {
         return Boolean(
             this.pageConfig?.imageSelection &&
-                this.hasSelectedImageIdsTarget &&
-                this.hasSelectedCountTarget &&
-                this.hasBulkTagButtonTarget &&
-                this.hasTagFormTarget &&
-                this.hasClearSelectionButtonTarget &&
-                this.hasBulkTagModeButtonTarget &&
-                this.hasBulkTagPanelTarget,
+            this.hasSelectedImageIdsTarget &&
+            this.hasSelectedCountTarget &&
+            this.hasBulkTagButtonTarget &&
+            this.hasTagFormTarget &&
+            this.hasClearSelectionButtonTarget &&
+            this.hasBulkTagModeButtonTarget &&
+            this.hasBulkTagPanelTarget,
         );
     }
 
@@ -533,7 +528,9 @@ export default class extends Controller {
 
         const checkbox = row.querySelector(".js-admin-image-select");
         if (checkbox) {
-            checkbox.checked = this.selectedImageIds.has(String(checkbox.value));
+            checkbox.checked = this.selectedImageIds.has(
+                String(checkbox.value),
+            );
         }
     }
 
@@ -585,8 +582,7 @@ export default class extends Controller {
             }
 
             return (
-                field.name === "tags" &&
-                String(field.value ?? "").trim() !== ""
+                field.name === "tags" && String(field.value ?? "").trim() !== ""
             );
         });
     }
