@@ -58,10 +58,13 @@ class BlogPostService
         /** @var \App\Model\Entity\BlogPost|null $post */
         $post = $table->find()
             ->contain(['BlogTags', 'Users', 'HeroImages'])
-            ->where([
-                'BlogPosts.slug' => $slug,
-                'BlogPosts.is_published' => true,
-            ])
+            ->where(array_merge(
+                [
+                    'BlogPosts.slug' => $slug,
+                    'BlogPosts.is_published' => true,
+                ],
+                $this->publishedAtConditions(),
+            ))
             ->first();
 
         return $post;
@@ -97,7 +100,10 @@ class BlogPostService
             ->matching('BlogTags', function ($q) use ($tagSlug) {
                 return $q->where(['BlogTags.slug' => $tagSlug]);
             })
-            ->where(['BlogPosts.is_published' => true])
+            ->where(array_merge(
+                ['BlogPosts.is_published' => true],
+                $this->publishedAtConditions(),
+            ))
             ->orderByDesc('BlogPosts.published_at');
         if ($limit !== null) {
             $query->limit($limit);
@@ -224,7 +230,10 @@ class BlogPostService
         $table = $this->posts();
         $query = $table->find()
             ->contain(['BlogTags', 'Users', 'HeroImages'])
-            ->where(['BlogPosts.is_published' => true]);
+            ->where(array_merge(
+                ['BlogPosts.is_published' => true],
+                $this->publishedAtConditions(),
+            ));
 
         if ($tagSlug) {
             $query->matching('BlogTags', function ($q) use ($tagSlug) {
@@ -237,9 +246,27 @@ class BlogPostService
 
         $schema = $table->getSchema();
         if (!$ignorePinned && $schema->hasColumn('is_pinned') && !$tagSlug) {
+            $activePinConditions = [
+                'BlogPosts.is_pinned' => true,
+                'OR' => [
+                    'BlogPosts.pinned_until IS' => null,
+                    'BlogPosts.pinned_until >=' => new DateTimeImmutable(),
+                ],
+            ];
+            $activePinOrder = $query->expr()
+                ->case()
+                ->when($activePinConditions)
+                ->then(1)
+                ->else(0);
+            $activePinRankOrder = $query->expr()
+                ->case()
+                ->when($activePinConditions)
+                ->then($query->identifier('BlogPosts.pinned_rank'))
+                ->else(null);
+
             return $query
-                ->orderByDesc('BlogPosts.is_pinned')
-                ->orderByDesc('BlogPosts.pinned_rank')
+                ->orderByDesc($activePinOrder)
+                ->orderByDesc($activePinRankOrder)
                 ->orderByDesc('BlogPosts.published_at');
         }
 
@@ -257,7 +284,10 @@ class BlogPostService
         $table = TableRegistry::getTableLocator()->get('BlogTags');
         $tags = $table->find()
             ->innerJoinWith('BlogPosts', function ($q) {
-                return $q->where(['BlogPosts.is_published' => true]);
+                return $q->where(array_merge(
+                    ['BlogPosts.is_published' => true],
+                    $this->publishedAtConditions(),
+                ));
             })
             ->group(['BlogTags.id', 'BlogTags.name', 'BlogTags.slug'])
             ->select([
@@ -375,6 +405,19 @@ class BlogPostService
         $posts = array_values(array_filter($rows, static fn($row): bool => $row instanceof BlogPost));
 
         return $posts;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function publishedAtConditions(): array
+    {
+        return [
+            'OR' => [
+                'BlogPosts.published_at IS' => null,
+                'BlogPosts.published_at <=' => new DateTimeImmutable(),
+            ],
+        ];
     }
 
     /**

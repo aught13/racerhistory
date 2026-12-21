@@ -44,6 +44,7 @@ use Cake\Validation\Validator;
  * - gender: Gender classification - M (Male), F (Female), C (Co-ed) (required)
  * - created_at: Timestamp when record was created
  * - updated_at: Timestamp when record was last modified
+ * @property \App\Model\Table\TeamSeasonsTable&\Cake\ORM\Association\HasMany $TeamSeasons
  * @mixin \Cake\ORM\Behavior\TimestampBehavior
  * @extends \Cake\ORM\Table<array{Timestamp: \Cake\ORM\Behavior\TimestampBehavior}>
  */
@@ -64,6 +65,9 @@ class TeamsTable extends Table
         $this->addBehavior('Timestamp', [
             'created' => 'created_at',
             'modified' => 'updated_at',
+        ]);
+        $this->hasMany('TeamSeasons', [
+            'foreignKey' => 'team_id',
         ]);
     }
 

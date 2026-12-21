@@ -234,9 +234,14 @@ function initStatsDataTable(table, root = table.ownerDocument) {
     /* Detect numeric column indices from header text */
     const headers = table.querySelectorAll("thead th");
     const numericTargets = [];
+    const dateTargets = [];
     headers.forEach((th, idx) => {
-        if (NUMERIC_COLUMNS.includes(th.textContent.trim())) {
+        const label = th.textContent.trim();
+        if (NUMERIC_COLUMNS.includes(label)) {
             numericTargets.push(idx);
+        }
+        if (label === "Date") {
+            dateTargets.push(idx);
         }
     });
 
@@ -280,6 +285,31 @@ function initStatsDataTable(table, root = table.ownerDocument) {
         order: ptsIdx >= 0 ? [[ptsIdx, "desc"]] : [[0, "desc"]],
         columnDefs: [
             { type: "num", targets: numericTargets },
+            ...(dateTargets.length > 0
+                ? [
+                      {
+                          type: "date",
+                          searchBuilderType: "luxon-M/d/yyyy",
+                          targets: dateTargets,
+                          render(data, type) {
+                              const value = String(data ?? "");
+                              const display = value
+                                  .replace(/<[^>]*>/g, "")
+                                  .trim();
+                              if (type === "sort" || type === "type") {
+                                  const datetime =
+                                      value.match(/datetime="([^"]+)"/i);
+                                  return datetime?.[1] ?? data;
+                              }
+                              if (type === "filter") {
+                                  return display;
+                              }
+
+                              return data;
+                          },
+                      },
+                  ]
+                : []),
             { orderSequence: ["desc", "asc"], targets: "_all" },
         ],
         language: {
@@ -366,6 +396,8 @@ function applyAvailableStatsColumns(dt, table, rows, root) {
     dt.columns.adjust().draw(false);
 }
 
+const STATS_DATE_PICKER_YEAR_RANGE = 150;
+
 function setupStatsSearchBuilderUi(dt, table, root = table.ownerDocument) {
     const card = table.closest(".card");
     if (!card || !card.parentNode) {
@@ -433,6 +465,15 @@ function setupStatsSearchBuilderUi(dt, table, root = table.ownerDocument) {
             );
         });
         filterBtn.dataset.sbToggleBound = "true";
+    }
+
+    const hasDateColumn = Array.from(table.querySelectorAll("thead th")).some(
+        (header) => header.textContent.trim() === "Date",
+    );
+    if (hasDateColumn && typeof window.DateTime === "function") {
+        window.DateTime.defaults.minDate = null;
+        window.DateTime.defaults.maxDate = null;
+        window.DateTime.defaults.yearRange = STATS_DATE_PICKER_YEAR_RANGE;
     }
 
     new window.$.fn.dataTable.SearchBuilder(dt, { depthLimit: 2 });
