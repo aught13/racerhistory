@@ -8,6 +8,7 @@ use App\Model\Entity\Team;
 use App\Service\StatsService;
 use App\Service\StatsViewService;
 use Cake\Http\ServerRequest;
+use Cake\I18n\Date;
 use Cake\Routing\Router;
 use Cake\TestSuite\TestCase;
 
@@ -146,13 +147,49 @@ class StatsViewServiceTest extends TestCase
             {
                 return [1, 2, 3];
             }
+
+            /**
+             * Return fixed player game stat cells.
+             *
+             * @param int $sportId The sport ID.
+             * @param object $stat The player game stat record.
+             * @return array<int,mixed>
+             */
+            public function getPlayerGameStatCells(int $sportId, object $stat): array
+            {
+                return [];
+            }
+
+            /**
+             * Return a fixed opponent player name.
+             *
+             * @param int $sportId The sport ID.
+             * @param object $stat The opponent player game stat record.
+             * @return string
+             */
+            public function getOpponentPlayerName(int $sportId, object $stat): string
+            {
+                return 'Opponent Player';
+            }
+
+            /**
+             * Return fixed opponent player game stat cells.
+             *
+             * @param int $sportId The sport ID.
+             * @param object $stat The opponent player game stat record.
+             * @return array<int,mixed>
+             */
+            public function getOpponentPlayerGameStatCells(int $sportId, object $stat): array
+            {
+                return [];
+            }
         };
 
         $viewService = new StatsViewService($statsService);
 
         $game = (object)[
             'id' => 10,
-            'game_date' => '2025-01-01',
+            'game_date' => new Date('2025-01-01'),
             'team_season' => (object)[
                 'team' => (object)['abbr' => 'ABC', 'team_name' => 'Test Team'],
                 'id' => 2,
@@ -168,11 +205,39 @@ class StatsViewServiceTest extends TestCase
         $this->assertIsArray($rowsTeam);
         $this->assertSame('Test Team', $rowsTeam[0][0]);
         $this->assertStringContainsString('ABC Vs Opponent U Rivals', $rowsTeam[0][1]);
+        $formattedDate = '<time class="rh-game-date" datetime="2025-01-01">1/1/2025</time>';
+        $this->assertSame($formattedDate, $rowsTeam[0][2]);
 
         $rowsOpp = $viewService->teamGameRows([['stat' => (object)[], 'game' => $game]], 1, 'opponent-team-game');
         $this->assertIsArray($rowsOpp);
         $this->assertSame('Test Team', $rowsOpp[0][0]);
         $this->assertStringContainsString('Opponent U Rivals Vs ABC', $rowsOpp[0][1]);
+        $this->assertSame($formattedDate, $rowsOpp[0][2]);
+
+        $playerRows = $viewService->playerGameRows(
+            [['stat' => (object)[], 'game' => $game]],
+            1,
+            'totals',
+            false,
+        );
+        $this->assertSame($formattedDate, $playerRows[0][2]);
+
+        $opponentPlayerRows = $viewService->opponentPlayerGameRows(
+            [['stat' => (object)[], 'game' => $game]],
+            1,
+            'totals',
+            false,
+        );
+        $this->assertSame($formattedDate, $opponentPlayerRows[0][2]);
+
+        $gameWithoutDate = clone $game;
+        $gameWithoutDate->game_date = null;
+        $rowsWithoutDate = $viewService->teamGameRows(
+            [['stat' => (object)[], 'game' => $gameWithoutDate]],
+            1,
+            'team-game',
+        );
+        $this->assertSame('-', $rowsWithoutDate[0][2]);
     }
 
     /**

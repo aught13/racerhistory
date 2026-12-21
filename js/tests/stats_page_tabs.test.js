@@ -60,6 +60,7 @@ describe("stats report tabs", () => {
             .querySelectorAll("script")
             .forEach((script) => script.remove());
         delete window.$;
+        delete window.DateTime;
         preloadDataTables();
     });
 
@@ -70,6 +71,7 @@ describe("stats report tabs", () => {
         }
         document.body.innerHTML = "";
         delete window.$;
+        delete window.DateTime;
         window.history.pushState({}, "", "/");
     });
 
@@ -104,6 +106,11 @@ describe("stats report tabs", () => {
         initStatsPage(root);
         await flush();
         expect(dataTable).toHaveBeenCalledTimes(1);
+        expect(
+            dataTable.mock.calls[0][0].columnDefs.some(
+                (definition) => definition.type === "date",
+            ),
+        ).toBe(false);
 
         root.querySelector('[data-bs-target="#advanced-panel"]').dispatchEvent(
             new Event("shown.bs.tab", { bubbles: true }),
@@ -114,6 +121,55 @@ describe("stats report tabs", () => {
         expect(
             root.querySelector("#stats-results-table-advanced").dataset.ajaxUrl,
         ).toContain("stats_view=advanced");
+    });
+
+    test("sets the Date column to the DataTables date type", async () => {
+        document.body.innerHTML = `
+            <div id="stats-root">
+                <div class="card">
+                    <table id="stats-results-table" class="stats-results-table" data-ajax-url="/stats/player-game">
+                        <thead><tr>
+                            <th>Player</th><th>Team</th><th>Opponent</th><th>Date</th><th>PTS</th>
+                        </tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+        const root = document.getElementById("stats-root");
+        const { dataTable } = mockDataTables();
+        const dateTime = function () {};
+        dateTime.defaults = {
+            minDate: "2001-01-01",
+            maxDate: "2026-12-20",
+            yearRange: 25,
+        };
+        window.DateTime = dateTime;
+
+        initStatsPage(root);
+        await flush();
+
+        const dateColumn = dataTable.mock.calls[0][0].columnDefs.find(
+            (definition) => definition.type === "date",
+        );
+        expect(dateColumn).toEqual(
+            expect.objectContaining({
+                type: "date",
+                searchBuilderType: "luxon-M/d/yyyy",
+                targets: [3],
+            }),
+        );
+
+        const dateCell =
+            '<time class="rh-game-date" datetime="2009-02-28">2/28/2009</time>';
+        expect(dateColumn.render(dateCell, "sort")).toBe("2009-02-28");
+        expect(dateColumn.render(dateCell, "filter")).toBe("2/28/2009");
+        expect(dateColumn.render(dateCell, "display")).toBe(dateCell);
+        expect(dateTime.defaults).toEqual({
+            minDate: null,
+            maxDate: null,
+            yearRange: 150,
+        });
     });
 
     test("updates the page URL when changing tabs and preserves filters", () => {

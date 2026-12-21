@@ -42,40 +42,6 @@ class BasketballBoxScoreImportController extends AppController
     }
 
     /**
-     * Initialization hook method.
-     *
-     * @return void
-     */
-    public function initialize(): void
-    {
-        parent::initialize();
-        $this->FormProtection->setConfig('unlockedFields', [
-            'intent',
-            'pdf_file',
-            'csv_file',
-            'source_url',
-            'raw_text',
-            'source_type',
-            'source_team_index',
-            'applied_source_team_index',
-            'team_rows',
-            'opponent_rows',
-            'team_box',
-            'opponent_box',
-            'team_box_selected',
-            'opponent_box_selected',
-            'period_boxes',
-            'period_boxes_selected',
-            'game_results',
-            'game_results_selected',
-            'add_to_totals',
-            'team_minutes',
-            'update_existing_rows',
-            'update_existing_season_totals',
-        ]);
-    }
-
-    /**
      * Download the structured CSV fallback template for a game import.
      *
      * @param int $gameId Game ID

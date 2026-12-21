@@ -374,6 +374,79 @@ class DashboardControllerTest extends TestCase
     }
 
     /**
+     * Test the dashboard exposes the completeness summary and drill-down links.
+     */
+    public function testDashboardContainsDataCompletenessChecks(): void
+    {
+        $this->get('/admin');
+        $this->assertResponseOk();
+        $this->assertResponseContains('Data Completeness');
+        $this->assertResponseContains('admin-completeness-summary');
+        $this->assertResponseContains('data-completeness');
+    }
+
+    /**
+     * Test the completeness page and its record drill-down render.
+     */
+    public function testDataCompletenessPageAndCheck(): void
+    {
+        $this->get('/admin/dashboard/data-completeness');
+        $this->assertResponseOk();
+        $this->assertResponseContains('Data Completeness');
+        $this->assertResponseContains('Past games without final scores');
+
+        $this->get('/admin/dashboard/data-completeness?check=seasons-without-team-seasons');
+        $this->assertResponseOk();
+        $this->assertResponseContains('Seasons without team seasons');
+        $this->assertResponseContains('No incomplete records found for this check.');
+    }
+
+    /**
+     * Test game completeness reports expose team-season/date filters and validate query values.
+     */
+    public function testGameCompletenessFilters(): void
+    {
+        $gameChecks = [
+            'past-games-without-final-scores',
+            'past-games-without-team-game-totals',
+            'past-games-without-player-game-stats',
+        ];
+        foreach ($gameChecks as $checkKey) {
+            $this->get('/admin/dashboard/data-completeness?check=' . $checkKey);
+            $this->assertResponseOk();
+            $this->assertResponseContains('name="team_season_id"');
+            $this->assertResponseContains('name="game_date_from"');
+            $this->assertResponseContains('name="game_date_to"');
+            $this->assertResponseContains('name="sort"');
+        }
+
+        $seasonChecks = [
+            'team-seasons-without-rosters',
+            'team-seasons-without-team-totals',
+            'rosters-without-player-season-totals',
+        ];
+        foreach ($seasonChecks as $checkKey) {
+            $this->get('/admin/dashboard/data-completeness?check=' . $checkKey);
+            $this->assertResponseOk();
+            $this->assertResponseContains('name="team_season_id"');
+            $this->assertResponseContains('name="sort"');
+            $this->assertResponseNotContains('name="game_date_from"');
+        }
+
+        $this->get('/admin/dashboard/data-completeness?check=past-games-without-final-scores&game_date_from=2025-02-30');
+        $this->assertResponseCode(400);
+    }
+
+    /**
+     * Test invalid or inaccessible completeness checks return not found.
+     */
+    public function testDataCompletenessRejectsUnknownCheck(): void
+    {
+        $this->get('/admin/dashboard/data-completeness?check=not-a-real-check');
+        $this->assertResponseCode(404);
+    }
+
+    /**
      * Test the sidebar contains grouped navigation sections.
      */
     public function testSidebarContainsNavigationSections(): void
