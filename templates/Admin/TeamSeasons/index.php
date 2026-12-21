@@ -2,6 +2,11 @@
 /**
  * @var \App\View\AppView $this
  * @var \Cake\Collection\CollectionInterface|array<\App\Model\Entity\TeamSeason> $teamSeasons
+ * @var array<int,array{
+ *     roster_count:int,games_count:int,
+ *     team_totals_applicable:bool,has_team_totals:bool,
+ *     opponent_totals_applicable:bool,has_opponent_totals:bool
+ * }> $teamSeasonCounts
  * @var array<int,string> $teams
  * @var array<string,string> $sportOptions
  * @var string $currentSportKey
@@ -79,8 +84,10 @@ $canCreateRosters = $this->Rbac->can('TeamSeasonRosters', 'create');
                             <th>Season</th>
                             <th>Semester</th>
                             <th>League</th>
-                            <th>League Finish</th>
-                            <th>Created</th>
+                            <th>Roster Entries</th>
+                            <th>Games</th>
+                            <th>Team Totals</th>
+                            <th>Opponent Totals</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -116,12 +123,27 @@ $canCreateRosters = $this->Rbac->can('TeamSeasonRosters', 'create');
                                     <br><small class="text-muted"><?= h($teamSeason->league_abbr) ?></small>
                                 <?php endif; ?>
                             </td>
-                            <td><?= h($teamSeason->league_finish ?: '-') ?></td>
+                            <?php $counts = $teamSeasonCounts[(int)$teamSeason->id]; ?>
                             <td>
-                                <?php if ($teamSeason->created_at instanceof DateTimeInterface) : ?>
-                                    <?= h($teamSeason->created_at->format('M j, Y')) ?>
+                                <?= $counts['roster_count'] ?>
+                            </td>
+                            <td><?= $counts['games_count'] ?></td>
+                            <td>
+                                <?php if ($counts['team_totals_applicable']) : ?>
+                                    <span class="badge <?= $counts['has_team_totals'] ? 'bg-success' : 'bg-warning text-dark' ?>">
+                                        <?= $counts['has_team_totals'] ? 'Yes' : 'No' ?>
+                                    </span>
                                 <?php else : ?>
-                                    <?= h($teamSeason->created_at) ?>
+                                    <span class="badge bg-secondary">Not tracked</span>
+                                <?php endif; ?>
+                            </td>
+                            <td>
+                                <?php if ($counts['opponent_totals_applicable']) : ?>
+                                    <span class="badge <?= $counts['has_opponent_totals'] ? 'bg-success' : 'bg-warning text-dark' ?>">
+                                        <?= $counts['has_opponent_totals'] ? 'Yes' : 'No' ?>
+                                    </span>
+                                <?php else : ?>
+                                    <span class="badge bg-secondary">Not tracked</span>
                                 <?php endif; ?>
                             </td>
                             <td>

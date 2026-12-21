@@ -420,7 +420,11 @@ class Application extends BaseApplication implements
         $container->add(TeamService::class);
         $container->add(TeamAdminService::class);
         $container->add(TeamSeasonService::class);
-        $container->add(TeamSeasonAdminService::class);
+        $container->add(TeamSeasonAdminService::class)
+            ->addArgument(TeamSportContextService::class)
+            ->addArgument(AdminDataScopeService::class)
+            ->addArgument(StatsService::class)
+            ->addArgument(SportConfigService::class);
         $container->add(TeamSeasonRosterAdminService::class);
         $container->add(SeasonViewService::class)
             ->addArgument(TeamSeasonService::class);
