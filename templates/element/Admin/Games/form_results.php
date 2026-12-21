@@ -2,6 +2,7 @@
 /**
  * @var \App\View\AppView $this
  * @var \App\Model\Entity\Game $game
+ * @var mixed $sportKey
  */
 // Game results form element – scores, rankings, attendance, and EAV (period scores, officials).
 // Expects: $game, $eav (array), $eavTemplate (array), $teamSeasonList (for hidden field),
@@ -9,6 +10,7 @@
 $eav = $eav ?? [];
 $eavTemplate = $eavTemplate ?? [];
 $sportId = $sportId ?? 0;
+$sportKey = $sportKey ?? '';
 $sportName = $sportName ?? '';
 $sportHasStats = $sportHasStats ?? false;
 ?>
@@ -131,6 +133,11 @@ $sportHasStats = $sportHasStats ?? false;
         <?php if (!empty($sportHasStats) && !empty($game->id)) : ?>
             <button type="submit" name="save_action" value="box_score" class="btn btn-success">
                 <i class="bi bi-clipboard-data"></i> Save and Add/Edit Box Score
+            </button>
+        <?php endif; ?>
+        <?php if ($sportKey === 'basketball' && !empty($sportHasStats) && !empty($game->id)) : ?>
+            <button type="submit" name="save_action" value="livestats_import" class="btn btn-success">
+                <i class="bi bi-cloud-arrow-down"></i> Save and Import LiveStats
             </button>
         <?php endif; ?>
         <button type="submit" class="btn btn-primary">Save Results</button>

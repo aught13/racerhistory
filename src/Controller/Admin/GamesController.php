@@ -369,6 +369,17 @@ class GamesController extends AppController
                 $this->Flash->success(__((string)$result['flashSuccess']));
             }
             if (!empty($result['redirect'])) {
+                if (
+                    $this->request->getData('save_action') === 'livestats_import'
+                    && ($result['sportKey'] ?? null) === 'basketball'
+                ) {
+                    return $this->redirect([
+                        'prefix' => 'Admin',
+                        'controller' => 'BasketballBoxScoreImport',
+                        'action' => 'index',
+                        $id,
+                    ]);
+                }
                 if ($this->request->getData('save_action') === 'box_score') {
                     return $this->redirect([
                         'prefix' => 'Admin',

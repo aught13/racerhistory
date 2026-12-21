@@ -22,6 +22,7 @@ use LogicException;
  *     label:string,
  *     description:string,
  *     permission_model:string,
+ *     permission_ability?:string,
  *     record_type:string,
  *     sport_keys:list<string>
  * }
@@ -29,6 +30,7 @@ use LogicException;
  *     teamSeasonId:int|null,
  *     gameDateFrom:string|null,
  *     gameDateTo:string|null,
+ *     includeRedshirted:bool,
  *     sort:string
  * }
  */
@@ -43,8 +45,11 @@ class DataCompletenessAdminService
         'past-games-without-final-scores' => 'game',
         'past-games-without-team-game-totals' => 'game',
         'past-games-without-player-game-stats' => 'game',
+        'past-games-without-opponent-totals' => 'game',
+        'past-games-without-opponent-individual-stats' => 'game',
         'team-seasons-without-rosters' => 'team_season',
         'team-seasons-without-team-totals' => 'team_season',
+        'team-seasons-without-opponent-totals' => 'team_season',
         'rosters-without-player-season-totals' => 'roster',
     ];
 
@@ -138,6 +143,7 @@ class DataCompletenessAdminService
                 'teamSeasonId' => null,
                 'gameDateFrom' => null,
                 'gameDateTo' => null,
+                'includeRedshirted' => false,
                 'sort' => '',
             ]
             : $this->normalizeFilters($filters, $filterType);
@@ -288,6 +294,16 @@ class DataCompletenessAdminService
             throw new InvalidArgumentException('Start date must be on or before the end date.');
         }
 
+        $includeRedshirted = false;
+        $rawIncludeRedshirted = $filters['include_redshirted'] ?? null;
+        if ($filterType === 'roster' && $rawIncludeRedshirted !== null && $rawIncludeRedshirted !== '') {
+            if (in_array($rawIncludeRedshirted, [true, 1, '1'], true)) {
+                $includeRedshirted = true;
+            } elseif (!in_array($rawIncludeRedshirted, [false, 0, '0'], true)) {
+                throw new InvalidArgumentException('Choose a valid redshirt filter.');
+            }
+        }
+
         $sortOptions = $this->getSortOptions($filterType);
         $defaultSort = $sortOptions[0]['value'];
         $sort = $filters['sort'] ?? $defaultSort;
@@ -303,6 +319,7 @@ class DataCompletenessAdminService
             'teamSeasonId' => $teamSeasonId,
             'gameDateFrom' => $gameDateFrom,
             'gameDateTo' => $gameDateTo,
+            'includeRedshirted' => $includeRedshirted,
             'sort' => $sort,
         ];
     }
@@ -354,6 +371,14 @@ class DataCompletenessAdminService
                 default => throw new LogicException('Unknown data completeness filter type.'),
             };
             $query->where([$teamSeasonField => $filters['teamSeasonId']]);
+        }
+        if ($filterType === 'roster' && !$filters['includeRedshirted']) {
+            $query->where([
+                'OR' => [
+                    ['TeamSeasonRosters.roster_year IS' => null],
+                    ['TeamSeasonRosters.roster_year !=' => 'R'],
+                ],
+            ]);
         }
         if ($filterType === 'game' && $filters['gameDateFrom'] !== null) {
             $query->where(['Games.game_date >=' => $filters['gameDateFrom']]);
@@ -443,6 +468,15 @@ class DataCompletenessAdminService
                 'sport_keys' => [],
             ],
             [
+                'key' => 'images-without-tags',
+                'label' => 'Images without tags',
+                'description' => 'Images with no tags assigned.',
+                'permission_model' => 'Images',
+                'permission_ability' => 'update',
+                'record_type' => 'image',
+                'sport_keys' => [],
+            ],
+            [
                 'key' => 'team-seasons-without-games',
                 'label' => 'Team seasons without games',
                 'description' => 'Team seasons that do not have any games linked to them.',
@@ -502,19 +536,70 @@ class DataCompletenessAdminService
             ];
         }
 
+        $teamSeasonOpponentSportKeys = $this->getStatsSportKeys(
+            'season',
+            'opponent',
+            'stat_basket_season_opponent',
+        );
+        if ($teamSeasonOpponentSportKeys !== []) {
+            $checks[] = [
+                'key' => 'team-seasons-without-opponent-totals',
+                'label' => 'Team seasons without opponent totals',
+                'description' => 'Team seasons for stats-supported sports with opponent stats enabled, '
+                    . 'but no season opponent totals.',
+                'permission_model' => 'TeamSeasons',
+                'record_type' => 'team_season',
+                'sport_keys' => $teamSeasonOpponentSportKeys,
+            ];
+        }
+
         $gameTeamSportKeys = $this->getStatsSportKeys(
             'game',
             'team',
-            'stat_basket_game_team',
+            'stat_basket_game_box',
+            'box',
         );
         if ($gameTeamSportKeys !== []) {
             $checks[] = [
                 'key' => 'past-games-without-team-game-totals',
                 'label' => 'Past games without team game totals',
-                'description' => 'Games dated before today with no team row in game team stats.',
+                'description' => 'Games dated before today with no final team box-score totals.',
                 'permission_model' => 'Games',
                 'record_type' => 'game',
                 'sport_keys' => $gameTeamSportKeys,
+            ];
+        }
+
+        $gameOpponentBoxSportKeys = $this->getStatsSportKeys(
+            'game',
+            'opponent',
+            'stat_basket_game_box',
+            'box',
+        );
+        if ($gameOpponentBoxSportKeys !== []) {
+            $checks[] = [
+                'key' => 'past-games-without-opponent-totals',
+                'label' => 'Past games without opponent totals',
+                'description' => 'Games dated before today with no final opponent box-score totals.',
+                'permission_model' => 'Games',
+                'record_type' => 'game',
+                'sport_keys' => $gameOpponentBoxSportKeys,
+            ];
+        }
+
+        $gameOpponentSportKeys = $this->getStatsSportKeys(
+            'game',
+            'opponent',
+            'stat_basket_game_opponent',
+        );
+        if ($gameOpponentSportKeys !== []) {
+            $checks[] = [
+                'key' => 'past-games-without-opponent-individual-stats',
+                'label' => 'Past games without opponent individual stats',
+                'description' => 'Games dated before today with no opponent individual stat rows.',
+                'permission_model' => 'Games',
+                'record_type' => 'game',
+                'sport_keys' => $gameOpponentSportKeys,
             ];
         }
 
@@ -539,7 +624,7 @@ class DataCompletenessAdminService
             fn(array $check): bool => $this->rbacPermissionService->can(
                 $identity,
                 $check['permission_model'],
-                'read',
+                $check['permission_ability'] ?? 'read',
             ),
         ));
     }
@@ -550,10 +635,15 @@ class DataCompletenessAdminService
      * @param string $context Stats context.
      * @param string $entityType Stats entity type.
      * @param string $tableName Required physical stats table.
+     * @param string|null $tableType Stats-table entity type when it differs from stat fields.
      * @return list<string>
      */
-    private function getStatsSportKeys(string $context, string $entityType, string $tableName): array
-    {
+    private function getStatsSportKeys(
+        string $context,
+        string $entityType,
+        string $tableName,
+        ?string $tableType = null,
+    ): array {
         $sportKeys = [];
         foreach ($this->sportConfigService->getAvailableSports() as $sportKey => $displayName) {
             $sportId = $this->sportConfigService->getIdByKey($sportKey);
@@ -565,7 +655,7 @@ class DataCompletenessAdminService
             }
 
             $statTables = $this->sportConfigService->getAllStatTables($sportId);
-            if (($statTables[$context][$entityType] ?? null) !== $tableName) {
+            if (($statTables[$context][$tableType ?? $entityType] ?? null) !== $tableName) {
                 continue;
             }
 
@@ -590,6 +680,9 @@ class DataCompletenessAdminService
             'seasons-without-team-seasons' => $this->table('Seasons')
                 ->find()
                 ->notMatching('TeamSeasons'),
+            'images-without-tags' => $this->table('Images')
+                ->find()
+                ->notMatching('ImageTags'),
             'teams-without-team-seasons' => $this->restrictToTeamIds(
                 $this->table('Teams')->find()->notMatching('TeamSeasons'),
                 'Teams.id',
@@ -622,6 +715,17 @@ class DataCompletenessAdminService
                 'TeamSeasons.team_id',
                 $allowedTeamIds,
             ),
+            'team-seasons-without-opponent-totals' => $this->restrictToTeamIds(
+                $this->table('TeamSeasons')
+                    ->find()
+                    ->contain(['Teams', 'Seasons'])
+                    ->innerJoinWith('Teams', fn(SelectQuery $query): SelectQuery => $query->where([
+                        'Teams.sport_key IN' => $sportKeys,
+                    ]))
+                    ->notMatching('StatBasketSeasonOpponent'),
+                'TeamSeasons.team_id',
+                $allowedTeamIds,
+            ),
             'rosters-without-player-season-totals' => $this->table('TeamSeasonRosters')
                 ->find()
                 ->where([
@@ -649,11 +753,28 @@ class DataCompletenessAdminService
             )
                 ->where(['Games.game_date <' => Date::today()])
                 ->notMatching(
-                    'StatBasketGameTeam',
+                    'StatBasketGameBox',
                     fn(SelectQuery $query): SelectQuery => $query->where([
-                        'StatBasketGameTeam.opp' => false,
+                        'StatBasketGameBox.opponent_id' => 0,
+                        'StatBasketGameBox.period IN' => ['Z', 'F', 'FINAL'],
                     ]),
                 ),
+            'past-games-without-opponent-totals' => $this->gamesForTeamSeasonsQuery(
+                $this->teamSeasonIdsQuery($sportKeys, $allowedTeamIds),
+            )
+                ->where(['Games.game_date <' => Date::today()])
+                ->notMatching(
+                    'StatBasketGameBox',
+                    fn(SelectQuery $query): SelectQuery => $query->where([
+                        'StatBasketGameBox.opponent_id >' => 0,
+                        'StatBasketGameBox.period IN' => ['Z', 'F', 'FINAL'],
+                    ]),
+                ),
+            'past-games-without-opponent-individual-stats' => $this->gamesForTeamSeasonsQuery(
+                $this->teamSeasonIdsQuery($sportKeys, $allowedTeamIds),
+            )
+                ->where(['Games.game_date <' => Date::today()])
+                ->notMatching('StatBasketGameOpponent'),
             'past-games-without-player-game-stats' => $this->gamesForTeamSeasonsQuery(
                 $this->teamSeasonIdsQuery($sportKeys, $allowedTeamIds),
             )
@@ -729,6 +850,7 @@ class DataCompletenessAdminService
         $label = '';
         $context = '';
         $controller = '';
+        $action = 'view';
         $gameDate = null;
         $teamSeasonId = null;
 
@@ -743,6 +865,18 @@ class DataCompletenessAdminService
                 $label = $this->stringField($record, 'team_name');
                 $context = 'Team #' . $id;
                 $controller = 'Teams';
+                break;
+            case 'image':
+                $label = $this->stringField($record, 'original_name');
+                if ($label === '') {
+                    $label = $this->stringField($record, 'filename');
+                }
+                if ($label === '') {
+                    $label = 'Image #' . $id;
+                }
+                $context = 'Image #' . $id;
+                $controller = 'Images';
+                $action = 'edit';
                 break;
             case 'team_season':
                 $label = $this->teamSeasonLabel($record);
@@ -791,7 +925,7 @@ class DataCompletenessAdminService
             'label' => $label,
             'context' => $context,
             'controller' => $controller,
-            'action' => 'view',
+            'action' => $action,
             'gameDate' => $gameDate,
             'teamSeasonId' => $teamSeasonId,
         ];

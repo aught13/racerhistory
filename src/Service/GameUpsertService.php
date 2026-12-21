@@ -211,6 +211,7 @@ class GameUpsertService
 
         $team = $game->team_season->team;
         $sportId = $this->teamSportContextService->resolveSportIdFromTeam($team);
+        $sportKey = $this->teamSportContextService->resolveSportKeyFromTeam($team);
 
         if ((!isset($data['periods']) || $data['periods'] === '') && $game->get('periods') !== null) {
             $data['periods'] = (int)$game->get('periods');
@@ -254,6 +255,7 @@ class GameUpsertService
                 'placeId' => null,
                 'viewData' => [],
                 'gameId' => (int)$game->get('id'),
+                'sportKey' => $sportKey,
             ];
         }
 
@@ -332,6 +334,7 @@ class GameUpsertService
             'game' => $game,
             'eav' => $eav,
             'sportId' => $sportId,
+            'sportKey' => (string)($metadata['sportKey'] ?? ''),
             'sportName' => $sportName,
             'sportConfigs' => $sportConfigs,
             'eavTemplate' => $eavTemplate,

@@ -13,6 +13,7 @@ use App\Model\Table\TeamSeasonRostersTable;
 use App\Model\Table\TeamSeasonsTable;
 use App\Model\Table\TeamsTable;
 use Cake\Datasource\Exception\RecordNotFoundException;
+use Cake\ORM\Table;
 use Cake\ORM\TableRegistry;
 
 /**
@@ -36,17 +37,27 @@ class TeamSeasonAdminService
 
     private AdminDataScopeService $adminDataScopeService;
 
+    private StatsService $statsService;
+
+    private SportConfigService $sportConfigService;
+
     /**
      * @param \App\Service\TeamSportContextService|null $teamSportContextService Team sport context helper
      * @param \App\Service\AdminDataScopeService|null $adminDataScopeService Role data scope resolver
+     * @param \App\Service\StatsService|null $statsService Sport stats support resolver.
+     * @param \App\Service\SportConfigService|null $sportConfigService Sport stats configuration.
      */
     public function __construct(
         ?TeamSportContextService $teamSportContextService = null,
         ?AdminDataScopeService $adminDataScopeService = null,
+        ?StatsService $statsService = null,
+        ?SportConfigService $sportConfigService = null,
     ) {
         $this->teamSportContextService = $teamSportContextService ?? new TeamSportContextService();
         $this->rbacPermissionService = new RbacPermissionService();
         $this->adminDataScopeService = $adminDataScopeService ?? new AdminDataScopeService();
+        $this->sportConfigService = $sportConfigService ?? new SportConfigService();
+        $this->statsService = $statsService ?? new StatsService($this->sportConfigService);
     }
 
     /**
@@ -55,7 +66,15 @@ class TeamSeasonAdminService
      * @param mixed $identity Current authenticated identity.
      * @param string|null $sportKey Optional sport filter.
      * @param int|null $teamId Optional team filter.
-     * @return array{teamSeasons:\Cake\Datasource\ResultSetInterface,teams:array<int,string>,sportOptions:array<string,string>,currentSportKey:string,currentTeamId:int}
+     * @return array{
+     *     teamSeasons:\Cake\Datasource\ResultSetInterface,
+     *     teamSeasonCounts:array<int,array{
+     *         roster_count:int,games_count:int,
+     *         team_totals_applicable:bool,has_team_totals:bool,
+     *         opponent_totals_applicable:bool,has_opponent_totals:bool
+     *     }>,
+     *     teams:array<int,string>,sportOptions:array<string,string>,currentSportKey:string,currentTeamId:int
+     * }
      */
     public function getIndexData(
         mixed $identity = null,
@@ -84,9 +103,18 @@ class TeamSeasonAdminService
         }
         $teamSeasons = $query->contain(['Teams', 'Seasons'])->all();
 
+        $teamSeasonIds = [];
+        $statsApplicability = [];
         foreach ($teamSeasons as $teamSeason) {
             $this->teamSportContextService->attachSportContextToTeam($teamSeason->team ?? null);
+            $teamSeasonId = (int)$teamSeason->get('id');
+            $teamSeasonIds[] = $teamSeasonId;
+            $statsApplicability[$teamSeasonId] = [
+                'team' => $this->hasTrackedStats($teamSeason->team ?? null, 'team'),
+                'opponent' => $this->hasTrackedStats($teamSeason->team ?? null, 'opponent'),
+            ];
         }
+        $teamSeasonCounts = $this->buildIndexCounts($teamSeasonIds, $statsApplicability);
 
         $allowedTeamIds = $this->adminDataScopeService->getAllowedTeamIds($identity);
         $teamQuery = $this->getTeamsTable()->find()->limit(200);
@@ -100,7 +128,114 @@ class TeamSeasonAdminService
         $currentSportKey = $normalizedSportKey ?? '';
         $currentTeamId = $teamId ?? 0;
 
-        return compact('teamSeasons', 'teams', 'sportOptions', 'currentSportKey', 'currentTeamId');
+        return compact(
+            'teamSeasons',
+            'teamSeasonCounts',
+            'teams',
+            'sportOptions',
+            'currentSportKey',
+            'currentTeamId',
+        );
+    }
+
+    /**
+     * Build per-team-season roster, game, and supported total-stat indicators.
+     *
+     * @param list<int> $teamSeasonIds Team-season identifiers from the scoped list query.
+     * @param array<int,array{team:bool,opponent:bool}> $statsApplicability Supported stats by team season.
+     * @return array<int,array{
+     *     roster_count:int,games_count:int,
+     *     team_totals_applicable:bool,has_team_totals:bool,
+     *     opponent_totals_applicable:bool,has_opponent_totals:bool
+     * }>
+     */
+    private function buildIndexCounts(array $teamSeasonIds, array $statsApplicability): array
+    {
+        if ($teamSeasonIds === []) {
+            return [];
+        }
+
+        $rosterCounts = $this->getGroupedCounts(
+            $this->getTeamSeasonRostersTable(),
+            $teamSeasonIds,
+        );
+        $gameCounts = $this->getGroupedCounts($this->getGamesTable(), $teamSeasonIds);
+        $teamTotals = $this->getGroupedCounts(
+            TableRegistry::getTableLocator()->get('StatBasketSeasonTeam'),
+            $teamSeasonIds,
+        );
+        $opponentTotals = $this->getGroupedCounts(
+            TableRegistry::getTableLocator()->get('StatBasketSeasonOpponent'),
+            $teamSeasonIds,
+        );
+
+        $counts = [];
+        foreach ($teamSeasonIds as $teamSeasonId) {
+            $teamTotalsApplicable = $statsApplicability[$teamSeasonId]['team'] ?? false;
+            $opponentTotalsApplicable = $statsApplicability[$teamSeasonId]['opponent'] ?? false;
+            $counts[$teamSeasonId] = [
+                'roster_count' => $rosterCounts[$teamSeasonId] ?? 0,
+                'games_count' => $gameCounts[$teamSeasonId] ?? 0,
+                'team_totals_applicable' => $teamTotalsApplicable,
+                'has_team_totals' => $teamTotalsApplicable && ($teamTotals[$teamSeasonId] ?? 0) > 0,
+                'opponent_totals_applicable' => $opponentTotalsApplicable,
+                'has_opponent_totals' => $opponentTotalsApplicable && ($opponentTotals[$teamSeasonId] ?? 0) > 0,
+            ];
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Count table rows grouped by team season.
+     *
+     * @param \Cake\ORM\Table $table Stats or related-record table.
+     * @param list<int> $teamSeasonIds Team-season identifiers.
+     * @return array<int,int>
+     */
+    private function getGroupedCounts(Table $table, array $teamSeasonIds): array
+    {
+        $alias = $table->getAlias();
+        $query = $table->find();
+        $rows = $query
+            ->select([
+                'team_season_id' => $alias . '.team_season_id',
+                'record_count' => $query->func()->count($alias . '.id'),
+            ])
+            ->where([$alias . '.team_season_id IN' => $teamSeasonIds])
+            ->groupBy([$alias . '.team_season_id'])
+            ->enableHydration(false)
+            ->all();
+
+        $counts = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $teamSeasonId = (int)($row['team_season_id'] ?? 0);
+            if ($teamSeasonId > 0) {
+                $counts[$teamSeasonId] = (int)($row['record_count'] ?? 0);
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Check whether a sport has a working stats service and fields for an entity type.
+     *
+     * @param object|null $team Team entity.
+     * @param string $entityType Stats entity type.
+     * @return bool
+     */
+    private function hasTrackedStats(?object $team, string $entityType): bool
+    {
+        $sportId = $this->teamSportContextService->resolveSportIdFromTeam($team);
+        if ($sportId === null || !$this->statsService->hasSportSupport($sportId)) {
+            return false;
+        }
+
+        return $this->sportConfigService->getStatFields($sportId, $entityType) !== [];
     }
 
     /**

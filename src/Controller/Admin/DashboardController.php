@@ -120,6 +120,7 @@ class DashboardController extends AppController
             'team_season_id' => $this->request->getQuery('team_season_id'),
             'game_date_from' => $this->request->getQuery('game_date_from'),
             'game_date_to' => $this->request->getQuery('game_date_to'),
+            'include_redshirted' => $this->request->getQuery('include_redshirted'),
             'sort' => $this->request->getQuery('sort'),
         ];
         try {

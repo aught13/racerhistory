@@ -32,6 +32,11 @@ $overallLabel = match ($audit['overall']) {
     default => 'Errors found — action required',
 };
 
+$visibleCompletenessChecks = array_values(array_filter(
+    $completeness['checks'],
+    static fn(array $check): bool => $check['count'] > 0,
+));
+
 // Group audit results by category
 $grouped = [];
 foreach ($audit['results'] as $r) {
@@ -131,7 +136,7 @@ foreach ($audit['results'] as $r) {
                         <p class="mb-0 text-body-secondary">
                             No completeness checks are available for your admin permissions.
                         </p>
-                    <?php elseif ($completeness['total'] === 0) : ?>
+                    <?php elseif ($visibleCompletenessChecks === []) : ?>
                         <p class="mb-3 text-success">
                             <i class="bi bi-check-circle-fill me-1"></i>
                             No incomplete records found in the checks available to you.
@@ -143,9 +148,9 @@ foreach ($audit['results'] as $r) {
                         </p>
                     <?php endif; ?>
 
-                    <?php if ($completeness['checks'] !== []) : ?>
+                    <?php if ($visibleCompletenessChecks !== []) : ?>
                         <div class="row">
-                            <?php foreach ($completeness['checks'] as $check) : ?>
+                            <?php foreach ($visibleCompletenessChecks as $check) : ?>
                                 <?php
                                 $checkUrl = $this->Url->build([
                                     'prefix' => 'Admin',
@@ -153,9 +158,6 @@ foreach ($audit['results'] as $r) {
                                     'action' => 'dataCompleteness',
                                     '?' => ['check' => $check['key']],
                                 ]);
-                                $checkBadgeClass = $check['count'] > 0
-                                    ? 'bg-warning text-dark'
-                                    : 'bg-success';
                                 ?>
                                 <div class="col-lg-4 col-md-6 mb-2">
                                     <a href="<?= $checkUrl ?>"
@@ -166,7 +168,7 @@ foreach ($audit['results'] as $r) {
                                             <br>
                                             <small class="text-body-secondary"><?= h($check['description']) ?></small>
                                         </span>
-                                        <span class="badge <?= $checkBadgeClass ?>"><?= $check['count'] ?></span>
+                                        <span class="badge bg-warning text-dark"><?= $check['count'] ?></span>
                                     </a>
                                 </div>
                             <?php endforeach; ?>

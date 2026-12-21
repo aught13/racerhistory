@@ -30,8 +30,13 @@ class DataCompletenessAdminServiceTest extends TestCase
         'app.Games',
         'app.StatBasketSeasonTeam',
         'app.StatBasketSeasonPerson',
-        'app.StatBasketGameTeam',
+        'app.StatBasketSeasonOpponent',
+        'app.StatBasketGameBox',
         'app.StatBasketGamePerson',
+        'app.StatBasketGameOpponent',
+        'app.Images',
+        'app.ImageTags',
+        'app.ImagesImageTags',
     ];
 
     private DataCompletenessAdminService $service;
@@ -63,17 +68,21 @@ class DataCompletenessAdminServiceTest extends TestCase
         $summary = $this->service->getSummary(new stdClass());
         $counts = array_column($summary['checks'], 'count', 'key');
 
-        $this->assertSame(9, count($summary['checks']));
-        $this->assertSame(12, $summary['total']);
+        $this->assertSame(13, count($summary['checks']));
+        $this->assertSame(20, $summary['total']);
         $this->assertSame(1, $counts['seasons-without-team-seasons']);
         $this->assertSame(2, $counts['teams-without-team-seasons']);
         $this->assertSame(1, $counts['team-seasons-without-games']);
         $this->assertSame(1, $counts['team-seasons-without-rosters']);
         $this->assertSame(1, $counts['team-seasons-without-team-totals']);
+        $this->assertSame(1, $counts['team-seasons-without-opponent-totals']);
         $this->assertSame(0, $counts['rosters-without-player-season-totals']);
         $this->assertSame(0, $counts['past-games-without-final-scores']);
         $this->assertSame(3, $counts['past-games-without-team-game-totals']);
         $this->assertSame(3, $counts['past-games-without-player-game-stats']);
+        $this->assertSame(3, $counts['past-games-without-opponent-totals']);
+        $this->assertSame(3, $counts['past-games-without-opponent-individual-stats']);
+        $this->assertSame(1, $counts['images-without-tags']);
     }
 
     /**
@@ -92,10 +101,13 @@ class DataCompletenessAdminServiceTest extends TestCase
             'team-seasons-without-games' => 'TeamSeasons',
             'team-seasons-without-rosters' => 'TeamSeasons',
             'team-seasons-without-team-totals' => 'TeamSeasons',
+            'team-seasons-without-opponent-totals' => 'TeamSeasons',
             'rosters-without-player-season-totals' => 'TeamSeasonRosters',
             'past-games-without-final-scores' => 'Games',
             'past-games-without-team-game-totals' => 'Games',
             'past-games-without-player-game-stats' => 'Games',
+            'past-games-without-opponent-totals' => 'Games',
+            'past-games-without-opponent-individual-stats' => 'Games',
         ];
 
         foreach ($expectedControllers as $checkKey => $controller) {
@@ -115,6 +127,23 @@ class DataCompletenessAdminServiceTest extends TestCase
         );
         $this->assertSame('Jane Smith', $rosterData['records'][0]['label']);
         $this->assertStringContainsString('Lakers', $rosterData['records'][0]['context']);
+    }
+
+    /**
+     * Verify untagged images are linked directly to their admin tagging editor.
+     *
+     * @return void
+     */
+    public function testImagesWithoutTags(): void
+    {
+        $data = $this->service->getCheckData('images-without-tags', 1, new stdClass());
+
+        $this->assertNotNull($data);
+        $this->assertSame(1, $data['total']);
+        $this->assertSame(2, $data['records'][0]['id']);
+        $this->assertSame('blogger-owned.png', $data['records'][0]['label']);
+        $this->assertSame('Images', $data['records'][0]['controller']);
+        $this->assertSame('edit', $data['records'][0]['action']);
     }
 
     /**
@@ -141,13 +170,29 @@ class DataCompletenessAdminServiceTest extends TestCase
             ->where(['id' => 4])
             ->execute();
 
-        $teamStatsTable = TableRegistry::getTableLocator()->get('StatBasketGameTeam');
-        $opponentOnlyStats = $teamStatsTable->newEntity([
-            'game_id' => 2,
-            'opp' => true,
-            'PTS' => '60',
+        $gameBoxTable = TableRegistry::getTableLocator()->get('StatBasketGameBox');
+        $gameBoxTable->updateQuery()
+            ->set(['period' => 'FINAL'])
+            ->where([
+                'game_id' => 1,
+                'opponent_id' => 0,
+                'period' => 'Z',
+            ])
+            ->execute();
+        $gameBoxTable->saveManyOrFail([
+            $gameBoxTable->newEntity([
+                'game_id' => 2,
+                'opponent_id' => 0,
+                'period' => '1',
+                'PTS' => '30',
+            ]),
+            $gameBoxTable->newEntity([
+                'game_id' => 2,
+                'opponent_id' => 1,
+                'period' => 'Z',
+                'PTS' => '60',
+            ]),
         ]);
-        $teamStatsTable->saveOrFail($opponentOnlyStats);
 
         $scoreData = $this->service->getCheckData(
             'past-games-without-final-scores',
@@ -164,10 +209,22 @@ class DataCompletenessAdminServiceTest extends TestCase
             1,
             new stdClass(),
         );
+        $opponentTotalsData = $this->service->getCheckData(
+            'past-games-without-opponent-totals',
+            1,
+            new stdClass(),
+        );
+        $opponentIndividualData = $this->service->getCheckData(
+            'past-games-without-opponent-individual-stats',
+            1,
+            new stdClass(),
+        );
 
         $this->assertSame(1, $scoreData['total']);
         $this->assertSame(1, $teamStatsData['total']);
         $this->assertSame(1, $playerStatsData['total']);
+        $this->assertSame(0, $opponentTotalsData['total']);
+        $this->assertSame(1, $opponentIndividualData['total']);
         $this->assertSame('Game 2025-01-16', $scoreData['records'][0]['label']);
         $this->assertSame('Game 2025-01-16', $teamStatsData['records'][0]['label']);
         $this->assertSame('Game 2025-01-16', $playerStatsData['records'][0]['label']);
@@ -271,6 +328,12 @@ class DataCompletenessAdminServiceTest extends TestCase
             new stdClass(),
             ['team_season_id' => '2'],
         );
+        $withoutOpponentTotals = $this->service->getCheckData(
+            'team-seasons-without-opponent-totals',
+            1,
+            new stdClass(),
+            ['team_season_id' => '2'],
+        );
         $withoutPlayerTotals = $this->service->getCheckData(
             'rosters-without-player-season-totals',
             1,
@@ -282,10 +345,53 @@ class DataCompletenessAdminServiceTest extends TestCase
         $this->assertSame([2], array_column($withoutRosters['records'], 'id'));
         $this->assertSame(1, $withoutTeamTotals['total']);
         $this->assertSame([2], array_column($withoutTeamTotals['records'], 'id'));
+        $this->assertSame(1, $withoutOpponentTotals['total']);
+        $this->assertSame([2], array_column($withoutOpponentTotals['records'], 'id'));
         $this->assertSame(1, $withoutPlayerTotals['total']);
         $this->assertSame('Jane Smith', $withoutPlayerTotals['records'][0]['label']);
         $this->assertSame(1, $withoutPlayerTotals['records'][0]['teamSeasonId']);
         $this->assertStringContainsString('2023-2024', $withoutPlayerTotals['records'][0]['context']);
+    }
+
+    /**
+     * Verify redshirts are excluded from missing player totals unless explicitly included.
+     *
+     * @return void
+     */
+    public function testRosterWithoutTotalsCanIncludeRedshirtedPlayers(): void
+    {
+        $rostersTable = TableRegistry::getTableLocator()->get('TeamSeasonRosters');
+        $rostersTable->updateQuery()
+            ->set(['roster_year' => null])
+            ->where(['id' => 1])
+            ->execute();
+        $seasonStatsTable = TableRegistry::getTableLocator()->get('StatBasketSeasonPerson');
+        $seasonStatsTable->deleteQuery()->where(['team_season_roster_id' => 1])->execute();
+        $this->saveRosterEntry(2, 'R', 2);
+
+        $excluded = $this->service->getCheckData(
+            'rosters-without-player-season-totals',
+            1,
+            new stdClass(),
+        );
+        $included = $this->service->getCheckData(
+            'rosters-without-player-season-totals',
+            1,
+            new stdClass(),
+            ['include_redshirted' => '1'],
+        );
+        $redshirtOnlyExcluded = $this->service->getCheckData(
+            'rosters-without-player-season-totals',
+            1,
+            new stdClass(),
+            ['team_season_id' => '2'],
+        );
+
+        $this->assertSame(1, $excluded['total']);
+        $this->assertSame('John Doe', $excluded['records'][0]['label']);
+        $this->assertSame(2, $included['total']);
+        $this->assertSame(['John Doe', 'Jane Smith'], array_column($included['records'], 'label'));
+        $this->assertSame(0, $redshirtOnlyExcluded['total']);
     }
 
     /**
@@ -315,6 +421,18 @@ class DataCompletenessAdminServiceTest extends TestCase
                 $this->assertNotSame('', $exception->getMessage());
             }
         }
+
+        try {
+            $this->service->getCheckData(
+                'rosters-without-player-season-totals',
+                1,
+                new stdClass(),
+                ['include_redshirted' => 'yes'],
+            );
+            self::fail('Expected invalid redshirt filter data to be rejected.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertNotSame('', $exception->getMessage());
+        }
     }
 
     /**
@@ -329,11 +447,15 @@ class DataCompletenessAdminServiceTest extends TestCase
         $summary = $this->service->getSummary(new stdClass());
         $checkKeys = array_column($summary['checks'], 'key');
 
-        $this->assertCount(5, $checkKeys);
+        $this->assertCount(6, $checkKeys);
         $this->assertNotContains('team-seasons-without-team-totals', $checkKeys);
         $this->assertNotContains('rosters-without-player-season-totals', $checkKeys);
         $this->assertNotContains('past-games-without-team-game-totals', $checkKeys);
         $this->assertNotContains('past-games-without-player-game-stats', $checkKeys);
+        $this->assertNotContains('team-seasons-without-opponent-totals', $checkKeys);
+        $this->assertNotContains('past-games-without-opponent-totals', $checkKeys);
+        $this->assertNotContains('past-games-without-opponent-individual-stats', $checkKeys);
+        $this->assertContains('images-without-tags', $checkKeys);
     }
 
     /**
@@ -468,7 +590,7 @@ class DataCompletenessAdminServiceTest extends TestCase
             ->willReturnCallback(static function (int $sportId, string $entityType) use ($trackStats): array {
                 return $sportId === 1
                     && $trackStats
-                    && in_array($entityType, ['team', 'player'], true)
+                    && in_array($entityType, ['team', 'player', 'opponent'], true)
                     ? ['PTS']
                     : [];
             });
@@ -501,15 +623,17 @@ class DataCompletenessAdminServiceTest extends TestCase
      * Add a roster row without season totals.
      *
      * @param int $personId Person identifier.
+     * @param string $rosterYear Roster year marker.
+     * @param int $teamSeasonId Team-season identifier.
      * @return void
      */
-    private function saveRosterEntry(int $personId): void
+    private function saveRosterEntry(int $personId, string $rosterYear = '2025', int $teamSeasonId = 1): void
     {
         $rostersTable = TableRegistry::getTableLocator()->get('TeamSeasonRosters');
         $roster = $rostersTable->newEntity([
-            'team_season_id' => 1,
+            'team_season_id' => $teamSeasonId,
             'person_id' => $personId,
-            'roster_year' => '2025',
+            'roster_year' => $rosterYear,
         ]);
         $rostersTable->saveOrFail($roster);
     }
