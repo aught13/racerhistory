@@ -34,6 +34,9 @@ class DataCompletenessAdminServiceTest extends TestCase
         'app.StatBasketGameBox',
         'app.StatBasketGamePerson',
         'app.StatBasketGameOpponent',
+        'app.Images',
+        'app.ImageTags',
+        'app.ImagesImageTags',
     ];
 
     private DataCompletenessAdminService $service;
@@ -65,8 +68,8 @@ class DataCompletenessAdminServiceTest extends TestCase
         $summary = $this->service->getSummary(new stdClass());
         $counts = array_column($summary['checks'], 'count', 'key');
 
-        $this->assertSame(12, count($summary['checks']));
-        $this->assertSame(19, $summary['total']);
+        $this->assertSame(13, count($summary['checks']));
+        $this->assertSame(20, $summary['total']);
         $this->assertSame(1, $counts['seasons-without-team-seasons']);
         $this->assertSame(2, $counts['teams-without-team-seasons']);
         $this->assertSame(1, $counts['team-seasons-without-games']);
@@ -79,6 +82,7 @@ class DataCompletenessAdminServiceTest extends TestCase
         $this->assertSame(3, $counts['past-games-without-player-game-stats']);
         $this->assertSame(3, $counts['past-games-without-opponent-totals']);
         $this->assertSame(3, $counts['past-games-without-opponent-individual-stats']);
+        $this->assertSame(1, $counts['images-without-tags']);
     }
 
     /**
@@ -123,6 +127,23 @@ class DataCompletenessAdminServiceTest extends TestCase
         );
         $this->assertSame('Jane Smith', $rosterData['records'][0]['label']);
         $this->assertStringContainsString('Lakers', $rosterData['records'][0]['context']);
+    }
+
+    /**
+     * Verify untagged images are linked directly to their admin tagging editor.
+     *
+     * @return void
+     */
+    public function testImagesWithoutTags(): void
+    {
+        $data = $this->service->getCheckData('images-without-tags', 1, new stdClass());
+
+        $this->assertNotNull($data);
+        $this->assertSame(1, $data['total']);
+        $this->assertSame(2, $data['records'][0]['id']);
+        $this->assertSame('blogger-owned.png', $data['records'][0]['label']);
+        $this->assertSame('Images', $data['records'][0]['controller']);
+        $this->assertSame('edit', $data['records'][0]['action']);
     }
 
     /**
@@ -426,7 +447,7 @@ class DataCompletenessAdminServiceTest extends TestCase
         $summary = $this->service->getSummary(new stdClass());
         $checkKeys = array_column($summary['checks'], 'key');
 
-        $this->assertCount(5, $checkKeys);
+        $this->assertCount(6, $checkKeys);
         $this->assertNotContains('team-seasons-without-team-totals', $checkKeys);
         $this->assertNotContains('rosters-without-player-season-totals', $checkKeys);
         $this->assertNotContains('past-games-without-team-game-totals', $checkKeys);
@@ -434,6 +455,7 @@ class DataCompletenessAdminServiceTest extends TestCase
         $this->assertNotContains('team-seasons-without-opponent-totals', $checkKeys);
         $this->assertNotContains('past-games-without-opponent-totals', $checkKeys);
         $this->assertNotContains('past-games-without-opponent-individual-stats', $checkKeys);
+        $this->assertContains('images-without-tags', $checkKeys);
     }
 
     /**

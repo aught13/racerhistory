@@ -27,6 +27,8 @@ class DashboardControllerTest extends TestCase
         'app.Teams',
         'app.Games',
         'app.Images',
+        'app.ImageTags',
+        'app.ImagesImageTags',
         'app.StatBasketGameOpponent',
     ];
 
@@ -394,11 +396,25 @@ class DashboardControllerTest extends TestCase
         $this->assertResponseOk();
         $this->assertResponseContains('Data Completeness');
         $this->assertResponseContains('Past games without final scores');
+        $this->assertResponseContains('Images without tags');
 
         $this->get('/admin/dashboard/data-completeness?check=seasons-without-team-seasons');
         $this->assertResponseOk();
         $this->assertResponseContains('Seasons without team seasons');
         $this->assertResponseContains('No incomplete records found for this check.');
+    }
+
+    /**
+     * Check blocks with no findings are hidden on the dashboard, but remain on the full report.
+     *
+     * @return void
+     */
+    public function testDashboardOnlyShowsCompletenessChecksWithFindings(): void
+    {
+        $this->get('/admin');
+        $this->assertResponseOk();
+        $this->assertResponseContains('Images without tags');
+        $this->assertResponseNotContains('Past games without final scores');
     }
 
     /**

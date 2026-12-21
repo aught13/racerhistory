@@ -22,6 +22,7 @@ use LogicException;
  *     label:string,
  *     description:string,
  *     permission_model:string,
+ *     permission_ability?:string,
  *     record_type:string,
  *     sport_keys:list<string>
  * }
@@ -467,6 +468,15 @@ class DataCompletenessAdminService
                 'sport_keys' => [],
             ],
             [
+                'key' => 'images-without-tags',
+                'label' => 'Images without tags',
+                'description' => 'Images with no tags assigned.',
+                'permission_model' => 'Images',
+                'permission_ability' => 'update',
+                'record_type' => 'image',
+                'sport_keys' => [],
+            ],
+            [
                 'key' => 'team-seasons-without-games',
                 'label' => 'Team seasons without games',
                 'description' => 'Team seasons that do not have any games linked to them.',
@@ -614,7 +624,7 @@ class DataCompletenessAdminService
             fn(array $check): bool => $this->rbacPermissionService->can(
                 $identity,
                 $check['permission_model'],
-                'read',
+                $check['permission_ability'] ?? 'read',
             ),
         ));
     }
@@ -670,6 +680,9 @@ class DataCompletenessAdminService
             'seasons-without-team-seasons' => $this->table('Seasons')
                 ->find()
                 ->notMatching('TeamSeasons'),
+            'images-without-tags' => $this->table('Images')
+                ->find()
+                ->notMatching('ImageTags'),
             'teams-without-team-seasons' => $this->restrictToTeamIds(
                 $this->table('Teams')->find()->notMatching('TeamSeasons'),
                 'Teams.id',
@@ -837,6 +850,7 @@ class DataCompletenessAdminService
         $label = '';
         $context = '';
         $controller = '';
+        $action = 'view';
         $gameDate = null;
         $teamSeasonId = null;
 
@@ -851,6 +865,18 @@ class DataCompletenessAdminService
                 $label = $this->stringField($record, 'team_name');
                 $context = 'Team #' . $id;
                 $controller = 'Teams';
+                break;
+            case 'image':
+                $label = $this->stringField($record, 'original_name');
+                if ($label === '') {
+                    $label = $this->stringField($record, 'filename');
+                }
+                if ($label === '') {
+                    $label = 'Image #' . $id;
+                }
+                $context = 'Image #' . $id;
+                $controller = 'Images';
+                $action = 'edit';
                 break;
             case 'team_season':
                 $label = $this->teamSeasonLabel($record);
@@ -899,7 +925,7 @@ class DataCompletenessAdminService
             'label' => $label,
             'context' => $context,
             'controller' => $controller,
-            'action' => 'view',
+            'action' => $action,
             'gameDate' => $gameDate,
             'teamSeasonId' => $teamSeasonId,
         ];
