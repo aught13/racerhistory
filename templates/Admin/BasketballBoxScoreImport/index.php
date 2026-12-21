@@ -23,6 +23,8 @@ $gameDate = $game->game_date ?? null;
 $hasPreview = isset($parsed) && is_array($parsed);
 $gameResults = $gameResults ?? [];
 $periodBoxes = $periodBoxes ?? [];
+$teamRows = $teamRows ?? [];
+$opponentRows = $opponentRows ?? [];
 $sourceTeamLabels = $sourceTeamLabels ?? [];
 $sourceTeamIndex = $sourceTeamIndex ?? '';
 $appliedSourceTeamIndex = $appliedSourceTeamIndex ?? '';
@@ -39,6 +41,67 @@ $boxFieldLabels = [
     'PNT' => 'Points in Paint', 'OTO' => 'Points off Turnovers', 'SND' => 'Second-Chance Points',
     'FB' => 'Fast Break Points', 'BN' => 'Bench Points', 'TIED' => 'Times Tied', 'LC' => 'Lead Changes',
 ];
+$gameResultLabels = [];
+foreach ($gameResults as $key => $value) {
+    if ($value === null || $value === '') {
+        continue;
+    }
+    if ($key === 'attendance') {
+        $gameResultLabels[$key] = 'Attendance';
+    } elseif (preg_match('/^period_(\d+)_(team|opponent)$/', (string)$key, $matches) === 1) {
+        $sideName = $matches[2] === 'team' ? $teamName : $opponentName;
+        $gameResultLabels[$key] = 'Period ' . $matches[1] . ' - ' . $sideName . ' points';
+    } elseif (preg_match('/^overtime_(\d+)_(team|opponent)$/', (string)$key, $matches) === 1) {
+        $sideName = $matches[2] === 'team' ? $teamName : $opponentName;
+        $gameResultLabels[$key] = 'Overtime ' . $matches[1] . ' - ' . $sideName . ' points';
+    } elseif (preg_match('/^official_(\d+)$/', (string)$key, $matches) === 1) {
+        $gameResultLabels[$key] = 'Official ' . $matches[1];
+    }
+}
+
+$unlockedFormFields = ['pdf_file', 'source_url', 'csv_file', 'raw_text', 'intent'];
+if ($showTeamMapping) {
+    $unlockedFormFields[] = 'source_team_index';
+}
+if ($hasPreview) {
+    $unlockedFormFields = array_merge(
+        $unlockedFormFields,
+        ['update_existing_rows', 'update_existing_season_totals', 'add_to_totals', 'team_minutes'],
+    );
+
+    foreach ($teamRows as $index => $row) {
+        $prefix = 'team_rows.' . (int)$index . '.';
+        foreach (array_merge(['import', 'team_season_roster_id'], $playerFields) as $field) {
+            $unlockedFormFields[] = $prefix . $field;
+        }
+    }
+
+    foreach ($opponentRows as $index => $row) {
+        $prefix = 'opponent_rows.' . (int)$index . '.';
+        foreach (array_merge(['import', 'jersey', 'name'], $playerFields) as $field) {
+            $unlockedFormFields[] = $prefix . $field;
+        }
+    }
+
+    foreach (['team', 'opponent'] as $side) {
+        foreach ($boxFields as $field) {
+            $unlockedFormFields[] = $side . '_box.' . $field;
+            $unlockedFormFields[] = $side . '_box_selected.' . $field;
+        }
+    }
+
+    foreach (array_keys($periodBoxes) as $rowKey) {
+        foreach ($boxFields as $field) {
+            $unlockedFormFields[] = 'period_boxes.' . $rowKey . '.' . $field;
+            $unlockedFormFields[] = 'period_boxes_selected.' . $rowKey . '.' . $field;
+        }
+    }
+
+    foreach (array_keys($gameResultLabels) as $key) {
+        $unlockedFormFields[] = 'game_results.' . $key;
+        $unlockedFormFields[] = 'game_results_selected.' . $key;
+    }
+}
 ?>
 <div class="container-fluid py-4">
     <nav aria-label="breadcrumb">
@@ -76,6 +139,9 @@ $boxFieldLabels = [
         'data-turbo' => 'false',
         'url' => ['action' => 'index', $game->id],
     ]) ?>
+    <?php foreach ($unlockedFormFields as $field) : ?>
+        <?php $this->Form->unlockField($field); ?>
+    <?php endforeach; ?>
     <?= $this->Form->hidden('source_type', ['value' => $sourceType ?? '']) ?>
     <div class="card mb-4">
         <div class="card-header">
@@ -146,7 +212,9 @@ $boxFieldLabels = [
                     <div class="form-text">
                         Choose the detected source team that belongs to <?= h($teamName) ?>. The other source team will be treated as <?= h($opponentName) ?>. Applying a changed mapping refreshes the preview, so review any edits again before saving.
                     </div>
-                    <input type="hidden" name="applied_source_team_index" value="<?= h((string)$appliedSourceTeamIndex) ?>">
+                    <?= $this->Form->hidden('applied_source_team_index', [
+                        'value' => (string)$appliedSourceTeamIndex,
+                    ]) ?>
                     <button type="submit" name="intent" value="apply_team_mapping" class="btn btn-outline-primary mt-3">
                         Apply team mapping
                     </button>
@@ -178,8 +246,12 @@ $boxFieldLabels = [
                                     <input type="checkbox" name="team_rows[<?= (int)$index ?>][import]" value="1" checked aria-label="Import stats for <?= h($row['name']) ?>">
                                 </td>
                                 <td>
-                                    <input type="hidden" name="team_rows[<?= (int)$index ?>][jersey]" value="<?= h($row['jersey']) ?>">
-                                    <input type="hidden" name="team_rows[<?= (int)$index ?>][name]" value="<?= h($row['name']) ?>">
+                                    <?= $this->Form->hidden('team_rows.' . (int)$index . '.jersey', [
+                                        'value' => $row['jersey'],
+                                    ]) ?>
+                                    <?= $this->Form->hidden('team_rows.' . (int)$index . '.name', [
+                                        'value' => $row['name'],
+                                    ]) ?>
                                     <strong>#<?= h($row['jersey']) ?></strong> <?= h($row['name']) ?>
                                     <?php if (($row['match_type'] ?? 'none') !== 'none') : ?>
                                         <small class="d-block text-muted">Matched by <?= h($row['match_type']) ?></small>
@@ -200,8 +272,8 @@ $boxFieldLabels = [
                                         <input id="team-<?= (int)$index ?>-<?= h($field) ?>" type="text" inputmode="decimal" name="team_rows[<?= (int)$index ?>][<?= h($field) ?>]" value="<?= h((string)($row[$field] ?? '')) ?>" class="form-control form-control-sm" style="min-width: 4.5rem;">
                                     </td>
                                 <?php endforeach; ?>
-                                <input type="hidden" name="team_rows[<?= (int)$index ?>][period]" value="Z">
-                                <input type="hidden" name="team_rows[<?= (int)$index ?>][GP]" value="1">
+                                <?= $this->Form->hidden('team_rows.' . (int)$index . '.period', ['value' => 'Z']) ?>
+                                <?= $this->Form->hidden('team_rows.' . (int)$index . '.GP', ['value' => '1']) ?>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
@@ -235,8 +307,8 @@ $boxFieldLabels = [
                                 <?php foreach ($playerFields as $field) : ?>
                                     <td><input type="text" inputmode="decimal" name="opponent_rows[<?= (int)$index ?>][<?= h($field) ?>]" value="<?= h((string)($row[$field] ?? '')) ?>" class="form-control form-control-sm" style="min-width: 4.5rem;"></td>
                                 <?php endforeach; ?>
-                                <input type="hidden" name="opponent_rows[<?= (int)$index ?>][period]" value="Z">
-                                <input type="hidden" name="opponent_rows[<?= (int)$index ?>][GP]" value="1">
+                                <?= $this->Form->hidden('opponent_rows.' . (int)$index . '.period', ['value' => 'Z']) ?>
+                                <?= $this->Form->hidden('opponent_rows.' . (int)$index . '.GP', ['value' => '1']) ?>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
@@ -324,25 +396,6 @@ $boxFieldLabels = [
             </div>
         <?php endif; ?>
 
-        <?php
-        $gameResultLabels = [];
-        foreach ($gameResults as $key => $value) {
-            if ($value === null || $value === '') {
-                continue;
-            }
-            if ($key === 'attendance') {
-                $gameResultLabels[$key] = 'Attendance';
-            } elseif (preg_match('/^period_(\d+)_(team|opponent)$/', (string)$key, $matches) === 1) {
-                $sideName = $matches[2] === 'team' ? $teamName : $opponentName;
-                $gameResultLabels[$key] = 'Period ' . $matches[1] . ' - ' . $sideName . ' points';
-            } elseif (preg_match('/^overtime_(\d+)_(team|opponent)$/', (string)$key, $matches) === 1) {
-                $sideName = $matches[2] === 'team' ? $teamName : $opponentName;
-                $gameResultLabels[$key] = 'Overtime ' . $matches[1] . ' - ' . $sideName . ' points';
-            } elseif (preg_match('/^official_(\d+)$/', (string)$key, $matches) === 1) {
-                $gameResultLabels[$key] = 'Official ' . $matches[1];
-            }
-        }
-        ?>
         <?php if ($gameResultLabels !== []) : ?>
             <div class="card mb-4">
                 <div class="card-header"><h2 class="h5 mb-0">7. Game results</h2></div>

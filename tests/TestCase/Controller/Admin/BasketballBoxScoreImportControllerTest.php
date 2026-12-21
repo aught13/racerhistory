@@ -42,27 +42,7 @@ class BasketballBoxScoreImportControllerTest extends TestCase
         parent::setUp();
         $this->enableCsrfToken();
         $this->enableSecurityToken();
-        $this->setUnlockedFields([
-            'intent',
-            'pdf_file',
-            'csv_file',
-            'raw_text',
-            'source_type',
-            'source_team_index',
-            'applied_source_team_index',
-            'team_rows',
-            'opponent_rows',
-            'team_box',
-            'opponent_box',
-            'team_box_selected',
-            'opponent_box_selected',
-            'period_boxes',
-            'period_boxes_selected',
-            'game_results',
-            'game_results_selected',
-            'add_to_totals',
-            'team_minutes',
-        ]);
+        $this->setUnlockedFields(['_csrfToken', 'intent']);
         $this->mockIdentity();
     }
 
@@ -194,6 +174,8 @@ CSV;
             $this->assertResponseContains('Player Two');
             $this->assertResponseContains('name="team_rows[0][import]"');
             $this->assertResponseContains('name="source_type" value="csv"');
+            $this->assertResponseContains('team_rows.0.PTS');
+            $this->assertResponseContains('opponent_rows.0.PTS');
             $this->assertResponseNotContains('name="source_team_index"');
         } finally {
             if (is_file($path)) {
