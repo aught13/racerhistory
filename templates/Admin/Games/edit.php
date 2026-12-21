@@ -8,6 +8,7 @@
  * @var mixed $opponents
  * @var mixed $places
  * @var mixed $sites
+ * @var mixed $sportKey
  * @var mixed $sportHasStats
  * @var mixed $sportId
  * @var mixed $sportName
@@ -79,9 +80,25 @@ $editMode = $this->getRequest()->getQuery('mode', $isPastGame ? 'results' : 'det
     ?>
     <?= $this->Form->create($game) ?>
     <?php if ($editMode === 'results') : ?>
-        <?= $this->element('Admin/Games/form_results', compact('game', 'eav', 'eavTemplate', 'sportId', 'sportName', 'sportHasStats')) ?>
+        <?= $this->element('Admin/Games/form_results', compact(
+            'game',
+            'eav',
+            'eavTemplate',
+            'sportId',
+            'sportKey',
+            'sportName',
+            'sportHasStats',
+        )) ?>
     <?php else : ?>
-        <?= $this->element('Admin/Games/form_details', compact('game', 'teamSeasonList', 'gameTypes', 'opponents', 'places', 'sites', 'lookupDisplays')) ?>
+        <?= $this->element('Admin/Games/form_details', compact(
+            'game',
+            'teamSeasonList',
+            'gameTypes',
+            'opponents',
+            'places',
+            'sites',
+            'lookupDisplays',
+        )) ?>
     <?php endif; ?>
     <?= $this->Form->end() ?>
     <?php if ($editMode === 'details') : ?>
