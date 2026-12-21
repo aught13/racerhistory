@@ -57,6 +57,74 @@ function updateUrlWithSearchBuilderState(dt) {
     }
 }
 
+function normalizeLuxonDateCriteria(state, columns) {
+    if (!state || !Array.isArray(state.criteria) || columns.length === 0) {
+        return state;
+    }
+
+    const normalizeCriteria = (criteria) => {
+        let changed = false;
+        const normalizedCriteria = criteria.map((criterion) => {
+            if (!criterion || typeof criterion !== "object") {
+                return criterion;
+            }
+            if (Array.isArray(criterion.criteria)) {
+                const nestedCriteria = normalizeCriteria(criterion.criteria);
+                if (nestedCriteria === criterion.criteria) {
+                    return criterion;
+                }
+                changed = true;
+                return { ...criterion, criteria: nestedCriteria };
+            }
+
+            const column = columns.find(
+                (candidate) => candidate.sTitle === criterion.data,
+            );
+            const type = column?.searchBuilderType;
+            if (
+                typeof type !== "string" ||
+                !type.startsWith("luxon-") ||
+                !Array.isArray(criterion.value)
+            ) {
+                return criterion;
+            }
+
+            const dateFormat = type.slice("luxon-".length);
+            const values = criterion.value.map((value) => {
+                if (
+                    typeof value !== "string" ||
+                    !/^\d{4}-\d{2}-\d{2}$/.test(value)
+                ) {
+                    return value;
+                }
+
+                const dateTime = window.luxon?.DateTime;
+                if (!dateTime) {
+                    throw new Error(
+                        "Luxon is required to restore formatted date filters",
+                    );
+                }
+                const date = dateTime.fromISO(value);
+                return date.isValid ? date.toFormat(dateFormat) : value;
+            });
+            const typeChanged = criterion.type !== type;
+            const valuesChanged = values.some(
+                (value, index) => value !== criterion.value[index],
+            );
+            if (!typeChanged && !valuesChanged) {
+                return criterion;
+            }
+
+            changed = true;
+            return { ...criterion, type, value: values };
+        });
+        return changed ? normalizedCriteria : criteria;
+    };
+
+    const criteria = normalizeCriteria(state.criteria);
+    return criteria === state.criteria ? state : { ...state, criteria };
+}
+
 /**
  * Restore SearchBuilder state from URL
  * @param {object} dt DataTables instance
@@ -78,8 +146,11 @@ export async function restoreSearchBuilderStateFromUrl(dt) {
             return;
         }
 
-        dt.searchBuilder.rebuild(state);
-        console.log("SearchBuilder state restored from URL:", state);
+        const settings = typeof dt.settings === "function" ? dt.settings() : [];
+        const columns = settings?.[0]?.aoColumns ?? [];
+        const normalizedState = normalizeLuxonDateCriteria(state, columns);
+        dt.searchBuilder.rebuild(normalizedState);
+        console.log("SearchBuilder state restored from URL:", normalizedState);
     } catch (err) {
         console.warn("Failed to restore SearchBuilder state from URL:", err);
     }

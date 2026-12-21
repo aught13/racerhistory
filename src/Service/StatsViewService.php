@@ -4,7 +4,9 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Model\Entity\Team;
+use Cake\I18n\Date;
 use Cake\Routing\Router;
+use DateTimeInterface;
 
 class StatsViewService
 {
@@ -181,7 +183,7 @@ class StatsViewService
                 $identity[] = h($this->formatTeamDisplayName($team));
             }
             $identity[] = $opponentCell;
-            $identity[] = h((string)($game->game_date ?? '-'));
+            $identity[] = $this->gameDateCell($game->game_date ?? null);
             $cells = $this->statsService->getPlayerGameStatCells($sportId, $stat);
 
             $rows[] = array_merge($identity, $this->playerCells($stat, $cells, $view, true));
@@ -227,7 +229,7 @@ class StatsViewService
                 $identity[] = h($this->formatTeamDisplayName($team));
             }
             $identity[] = $opponentCell;
-            $identity[] = h((string)($game->game_date ?? '-'));
+            $identity[] = $this->gameDateCell($game->game_date ?? null);
             $cells = $this->statsService->getTeamGameStatCells($sportId, $stat);
 
             $rows[] = array_merge($identity, $this->teamGameCells($stat, $cells, $view));
@@ -266,7 +268,7 @@ class StatsViewService
                 $identity[] = h($this->formatTeamDisplayName($team));
             }
             $identity[] = $opponentCell;
-            $identity[] = h((string)($game->game_date ?? '-'));
+            $identity[] = $this->gameDateCell($game->game_date ?? null);
             $cells = $this->statsService->getOpponentPlayerGameStatCells($sportId, $stat);
 
             $rows[] = array_merge($identity, $this->playerCells($stat, $cells, $view, true));
@@ -489,6 +491,22 @@ class StatsViewService
         }
 
         return is_object($team) ? (string)($team->team_name ?? '-') : '-';
+    }
+
+    /**
+     * Format a game date for display while preserving an ISO sort value.
+     *
+     * @param mixed $date The game date.
+     * @return string
+     */
+    private function gameDateCell(mixed $date): string
+    {
+        if ($date instanceof Date || $date instanceof DateTimeInterface) {
+            return '<time class="rh-game-date" datetime="' . h($date->format('Y-m-d')) . '">'
+                . h($date->format('n/j/Y')) . '</time>';
+        }
+
+        return h((string)($date ?? '-'));
     }
 
     /**
