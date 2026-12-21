@@ -410,6 +410,8 @@ class DashboardControllerTest extends TestCase
             'past-games-without-final-scores',
             'past-games-without-team-game-totals',
             'past-games-without-player-game-stats',
+            'past-games-without-opponent-totals',
+            'past-games-without-opponent-individual-stats',
         ];
         foreach ($gameChecks as $checkKey) {
             $this->get('/admin/dashboard/data-completeness?check=' . $checkKey);
@@ -423,6 +425,7 @@ class DashboardControllerTest extends TestCase
         $seasonChecks = [
             'team-seasons-without-rosters',
             'team-seasons-without-team-totals',
+            'team-seasons-without-opponent-totals',
             'rosters-without-player-season-totals',
         ];
         foreach ($seasonChecks as $checkKey) {
@@ -433,7 +436,17 @@ class DashboardControllerTest extends TestCase
             $this->assertResponseNotContains('name="game_date_from"');
         }
 
+        $this->get('/admin/dashboard/data-completeness?check=rosters-without-player-season-totals');
+        $this->assertResponseOk();
+        $this->assertResponseContains('name="include_redshirted"');
+        $this->assertResponseContains('Include redshirted players');
+
         $this->get('/admin/dashboard/data-completeness?check=past-games-without-final-scores&game_date_from=2025-02-30');
+        $this->assertResponseCode(400);
+
+        $this->get(
+            '/admin/dashboard/data-completeness?check=rosters-without-player-season-totals&include_redshirted=yes',
+        );
         $this->assertResponseCode(400);
     }
 
