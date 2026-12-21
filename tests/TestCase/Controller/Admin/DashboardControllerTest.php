@@ -27,6 +27,8 @@ class DashboardControllerTest extends TestCase
         'app.Teams',
         'app.Games',
         'app.Images',
+        'app.ImageTags',
+        'app.ImagesImageTags',
         'app.StatBasketGameOpponent',
     ];
 
@@ -394,11 +396,25 @@ class DashboardControllerTest extends TestCase
         $this->assertResponseOk();
         $this->assertResponseContains('Data Completeness');
         $this->assertResponseContains('Past games without final scores');
+        $this->assertResponseContains('Images without tags');
 
         $this->get('/admin/dashboard/data-completeness?check=seasons-without-team-seasons');
         $this->assertResponseOk();
         $this->assertResponseContains('Seasons without team seasons');
         $this->assertResponseContains('No incomplete records found for this check.');
+    }
+
+    /**
+     * Check blocks with no findings are hidden on the dashboard, but remain on the full report.
+     *
+     * @return void
+     */
+    public function testDashboardOnlyShowsCompletenessChecksWithFindings(): void
+    {
+        $this->get('/admin');
+        $this->assertResponseOk();
+        $this->assertResponseContains('Images without tags');
+        $this->assertResponseNotContains('Past games without final scores');
     }
 
     /**
@@ -410,6 +426,8 @@ class DashboardControllerTest extends TestCase
             'past-games-without-final-scores',
             'past-games-without-team-game-totals',
             'past-games-without-player-game-stats',
+            'past-games-without-opponent-totals',
+            'past-games-without-opponent-individual-stats',
         ];
         foreach ($gameChecks as $checkKey) {
             $this->get('/admin/dashboard/data-completeness?check=' . $checkKey);
@@ -423,6 +441,7 @@ class DashboardControllerTest extends TestCase
         $seasonChecks = [
             'team-seasons-without-rosters',
             'team-seasons-without-team-totals',
+            'team-seasons-without-opponent-totals',
             'rosters-without-player-season-totals',
         ];
         foreach ($seasonChecks as $checkKey) {
@@ -433,7 +452,17 @@ class DashboardControllerTest extends TestCase
             $this->assertResponseNotContains('name="game_date_from"');
         }
 
+        $this->get('/admin/dashboard/data-completeness?check=rosters-without-player-season-totals');
+        $this->assertResponseOk();
+        $this->assertResponseContains('name="include_redshirted"');
+        $this->assertResponseContains('Include redshirted players');
+
         $this->get('/admin/dashboard/data-completeness?check=past-games-without-final-scores&game_date_from=2025-02-30');
+        $this->assertResponseCode(400);
+
+        $this->get(
+            '/admin/dashboard/data-completeness?check=rosters-without-player-season-totals&include_redshirted=yes',
+        );
         $this->assertResponseCode(400);
     }
 

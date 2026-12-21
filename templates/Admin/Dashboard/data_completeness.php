@@ -11,7 +11,10 @@
  * }>|null $records
  * @var bool|null $filterable
  * @var bool|null $dateFilterable
- * @var array{teamSeasonId:int|null,gameDateFrom:string|null,gameDateTo:string|null,sort:string}|null $filters
+ * @var array{
+ *     teamSeasonId:int|null,gameDateFrom:string|null,gameDateTo:string|null,
+ *     includeRedshirted:bool,sort:string
+ * }|null $filters
  * @var list<array{value:string,label:string}>|null $sortOptions
  * @var list<array{id:int,label:string}>|null $teamSeasonOptions
  * @var int|null $page
@@ -107,6 +110,9 @@ $isDetail = isset($check);
             if ($filters['sort'] !== '') {
                 $checkQuery['sort'] = $filters['sort'];
             }
+            if ($filters['includeRedshirted']) {
+                $checkQuery['include_redshirted'] = '1';
+            }
         }
         ?>
         <div class="card">
@@ -128,10 +134,10 @@ $isDetail = isset($check);
                 ]);
                 $teamSeasonColumnClass = $dateFilterable
                     ? 'col-lg-4 col-md-6'
-                    : 'col-lg-6 col-md-6';
+                    : ($check['recordType'] === 'roster' ? 'col-lg-4 col-md-6' : 'col-lg-6 col-md-6');
                 $sortColumnClass = $dateFilterable
                     ? 'col-lg-2 col-md-6'
-                    : 'col-lg-4 col-md-6';
+                    : ($check['recordType'] === 'roster' ? 'col-lg-3 col-md-6' : 'col-lg-4 col-md-6');
                 ?>
                 <div class="card-body border-bottom">
                     <form method="get"
@@ -154,6 +160,24 @@ $isDetail = isset($check);
                             </select>
                             <div class="form-text">Choose a team season to limit the incomplete records.</div>
                         </div>
+                        <?php if ($check['recordType'] === 'roster') : ?>
+                            <div class="col-lg-3 col-md-6">
+                                <div class="form-check">
+                                    <input id="completeness-include-redshirted"
+                                           type="checkbox"
+                                           name="include_redshirted"
+                                           value="1"
+                                           class="form-check-input"
+                                           <?= $filters['includeRedshirted'] ? 'checked' : '' ?>>
+                                    <label for="completeness-include-redshirted" class="form-check-label">
+                                        Include redshirted players
+                                    </label>
+                                    <div class="form-text">
+                                        Include roster entries with roster year R. They are excluded by default.
+                                    </div>
+                                </div>
+                            </div>
+                        <?php endif; ?>
                         <?php if ($dateFilterable) : ?>
                             <div class="col-lg-2 col-md-3">
                                 <label for="completeness-game-date-from" class="form-label">Game date from</label>

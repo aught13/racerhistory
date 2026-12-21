@@ -312,6 +312,54 @@ class GamesControllerTest extends TestCase
     }
 
     /**
+     * LiveStats import action is available on the basketball results edit form only.
+     *
+     * @return void
+     */
+    public function testResultsEditOffersSaveAndImportLiveStatsForBasketball(): void
+    {
+        $this->mockIdentity();
+        $this->get('/admin/games/edit/1?mode=results');
+
+        $this->assertResponseOk();
+        $this->assertResponseContains('Save and Import LiveStats');
+        $this->assertResponseContains('value="livestats_import"');
+
+        $this->get('/admin/games/edit/1?mode=details');
+        $this->assertResponseOk();
+        $this->assertResponseNotContains('Save and Import LiveStats');
+    }
+
+    /**
+     * Saving from the results form redirects to the basketball LiveStats importer.
+     *
+     * @return void
+     */
+    public function testEditPostSaveAndImportLiveStatsRedirectsToImporter(): void
+    {
+        $this->mockIdentity();
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->post('/admin/games/edit/1?mode=results', [
+            'team_season_id' => 1,
+            'game_date' => '2024-01-15',
+            'hrn' => 1,
+            'periods' => 2,
+            'period_1_team' => '36',
+            'period_1_opponent' => '31',
+            'save_action' => 'livestats_import',
+        ]);
+
+        $this->assertRedirect([
+            'prefix' => 'Admin',
+            'controller' => 'BasketballBoxScoreImport',
+            'action' => 'index',
+            '1',
+        ]);
+    }
+
+    /**
      * Period score validation failures return a Turbo-compatible response and retain entered totals.
      */
     public function testEditWithMismatchedPeriodTotalsReturnsValidationResponse(): void

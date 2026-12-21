@@ -20,6 +20,8 @@ class TeamSeasonAdminServiceTest extends TestCase
         'app.Opponents',
         'app.Sites',
         'app.Places',
+        'app.StatBasketSeasonTeam',
+        'app.StatBasketSeasonOpponent',
         'app.Persons',
         'app.Users',
         'app.Roles',
@@ -59,6 +61,57 @@ class TeamSeasonAdminServiceTest extends TestCase
         $this->assertSame($team->getDisplayName(), $indexData['teams'][1]);
         $this->assertSame($team->getDisplayName(), $addData['teams'][1]);
         $this->assertSame($team->getDisplayName(), $editData['teams'][1]);
+    }
+
+    /**
+     * Index summaries report roster/game counts and supported season totals.
+     *
+     * @return void
+     */
+    public function testIndexDataIncludesRosterGameAndTotalsSummary(): void
+    {
+        $adminIdentity = [
+            'id' => 1,
+            'role' => 'admin',
+            'role_id' => 1,
+            'status' => 'active',
+            'active' => true,
+        ];
+        $teamSeasons = $this->getTableLocator()->get('TeamSeasons');
+        $unsupportedTeamSeason = $teamSeasons->newEntity([
+            'team_id' => 3,
+            'season_id' => 2,
+            'semester' => 1,
+        ]);
+        $teamSeasons->saveOrFail($unsupportedTeamSeason);
+
+        $indexData = $this->service->getIndexData($adminIdentity);
+        $counts = $indexData['teamSeasonCounts'];
+
+        $this->assertSame([
+            'roster_count' => 1,
+            'games_count' => 4,
+            'team_totals_applicable' => true,
+            'has_team_totals' => true,
+            'opponent_totals_applicable' => true,
+            'has_opponent_totals' => true,
+        ], $counts[1]);
+        $this->assertSame([
+            'roster_count' => 0,
+            'games_count' => 0,
+            'team_totals_applicable' => true,
+            'has_team_totals' => false,
+            'opponent_totals_applicable' => true,
+            'has_opponent_totals' => false,
+        ], $counts[2]);
+        $this->assertSame([
+            'roster_count' => 0,
+            'games_count' => 0,
+            'team_totals_applicable' => false,
+            'has_team_totals' => false,
+            'opponent_totals_applicable' => false,
+            'has_opponent_totals' => false,
+        ], $counts[(int)$unsupportedTeamSeason->id]);
     }
 
     /**

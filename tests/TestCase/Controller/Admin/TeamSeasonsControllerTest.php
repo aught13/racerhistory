@@ -49,6 +49,18 @@ class TeamSeasonsControllerTest extends TestCase
         $this->assertResponseContains('data-admin-index-table-target="searchInput"');
         $this->assertResponseContains('id="confirm-delete-modal"');
         $this->assertResponseContains('data-controller="admin-confirm-delete"');
+        $this->assertResponseContains('Roster Entries');
+        $this->assertResponseContains('Games');
+        $this->assertResponseContains('Team Totals');
+        $this->assertResponseContains('Opponent Totals');
+        $this->assertResponseNotContains('League Finish');
+        $this->assertResponseNotContains('<th>Created</th>');
+
+        $counts = $this->viewVariable('teamSeasonCounts');
+        $this->assertSame(1, $counts[1]['roster_count']);
+        $this->assertSame(4, $counts[1]['games_count']);
+        $this->assertTrue($counts[1]['has_team_totals']);
+        $this->assertTrue($counts[1]['has_opponent_totals']);
         $this->assertResponseNotContains('team-seasons-bulk-action-bar');
         $this->assertResponseNotContains('team-season-checkbox');
     }
