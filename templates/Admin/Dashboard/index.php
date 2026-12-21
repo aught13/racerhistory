@@ -9,6 +9,7 @@
  * @var \App\View\AppView $this
  * @var array{results: array<array{category: string, label: string, status: string, detail: string}>, errors: int, warnings: int, overall: string} $audit
  * @var array{sports: int, teams: int, games: int, images: int} $counts
+ * @var array{checks:list<array{key:string,label:string,description:string,count:int}>,total:int} $completeness
  */
 
 $this->assign('title', 'Admin Dashboard');
@@ -30,6 +31,11 @@ $overallLabel = match ($audit['overall']) {
     'warn' => 'Warnings found — review recommended',
     default => 'Errors found — action required',
 };
+
+$visibleCompletenessChecks = array_values(array_filter(
+    $completeness['checks'],
+    static fn(array $check): bool => $check['count'] > 0,
+));
 
 // Group audit results by category
 $grouped = [];
@@ -109,6 +115,69 @@ foreach ($audit['results'] as $r) {
         </div>
 
     </div><!-- /.row #admin-small-boxes -->
+
+    <div class="row mb-4" id="admin-completeness-summary">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="bi bi-clipboard2-check me-2"></i>Data Completeness</h5>
+                    <a href="<?= $this->Url->build([
+                        'prefix' => 'Admin',
+                        'controller' => 'Dashboard',
+                        'action' => 'dataCompleteness',
+                    ]) ?>"
+                       class="btn btn-sm btn-outline-primary"
+                       data-turbo-frame="admin-content">
+                        All checks <i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                </div>
+                <div class="card-body">
+                    <?php if ($completeness['checks'] === []) : ?>
+                        <p class="mb-0 text-body-secondary">
+                            No completeness checks are available for your admin permissions.
+                        </p>
+                    <?php elseif ($visibleCompletenessChecks === []) : ?>
+                        <p class="mb-3 text-success">
+                            <i class="bi bi-check-circle-fill me-1"></i>
+                            No incomplete records found in the checks available to you.
+                        </p>
+                    <?php else : ?>
+                        <p class="mb-3">
+                            <span class="badge bg-warning text-dark"><?= $completeness['total'] ?></span>
+                            findings across the checks below. A record can appear in more than one check.
+                        </p>
+                    <?php endif; ?>
+
+                    <?php if ($visibleCompletenessChecks !== []) : ?>
+                        <div class="row">
+                            <?php foreach ($visibleCompletenessChecks as $check) : ?>
+                                <?php
+                                $checkUrl = $this->Url->build([
+                                    'prefix' => 'Admin',
+                                    'controller' => 'Dashboard',
+                                    'action' => 'dataCompleteness',
+                                    '?' => ['check' => $check['key']],
+                                ]);
+                                ?>
+                                <div class="col-lg-4 col-md-6 mb-2">
+                                    <a href="<?= $checkUrl ?>"
+                                       class="d-flex h-100 align-items-start justify-content-between gap-3 rounded border p-3 text-body text-decoration-none"
+                                       data-turbo-frame="admin-content">
+                                        <span>
+                                            <strong><?= h($check['label']) ?></strong>
+                                            <br>
+                                            <small class="text-body-secondary"><?= h($check['description']) ?></small>
+                                        </span>
+                                        <span class="badge bg-warning text-dark"><?= $check['count'] ?></span>
+                                    </a>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- ══════════════════════════════════════════════════════════════
          QUICK ACTIONS + SYSTEM HEALTH

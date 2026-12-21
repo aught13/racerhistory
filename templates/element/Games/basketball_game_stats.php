@@ -231,6 +231,9 @@ foreach ($periodLabels as $periodInfo) {
 <?php if (!$hasAnyStats) : ?>
     <div class="alert alert-info mb-0">Game stats are not available yet.</div>
 <?php else : ?>
+    <div class="d-flex justify-content-end mb-3">
+        <?= $this->element('Stats/glossary') ?>
+    </div>
     <?php if (!empty($filteredSummaryRows)) : ?>
         <div class="table-responsive mb-4">
             <table class="table table-sm table-borderless game-summary-table" id="game-team-summary-table">

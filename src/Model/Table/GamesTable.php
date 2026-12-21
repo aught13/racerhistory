@@ -20,6 +20,10 @@ use Throwable;
  * @property \App\Model\Table\OpponentsTable&\Cake\ORM\Association\BelongsTo $Opponents
  * @property \App\Model\Table\PlacesTable&\Cake\ORM\Association\BelongsTo $Places
  * @property \App\Model\Table\SitesTable&\Cake\ORM\Association\BelongsTo $Sites
+ * @property \App\Model\Table\StatBasketGameBoxTable&\Cake\ORM\Association\HasMany $StatBasketGameBox
+ * @property \App\Model\Table\StatBasketGameOpponentTable&\Cake\ORM\Association\HasMany $StatBasketGameOpponent
+ * @property \App\Model\Table\StatBasketGameTeamTable&\Cake\ORM\Association\HasMany $StatBasketGameTeam
+ * @property \App\Model\Table\StatBasketGamePersonTable&\Cake\ORM\Association\HasMany $StatBasketGamePerson
  * @method \App\Model\Entity\Game newEmptyEntity()
  * @method \App\Model\Entity\Game newEntity(array $data, array $options = [])
  * @method \App\Model\Entity\Game[] newEntities(array $data, array $options = [])
@@ -74,6 +78,18 @@ class GamesTable extends Table
         $this->belongsTo('Sites', [
             'foreignKey' => 'site_id',
             'joinType' => 'LEFT',
+        ]);
+        $this->hasMany('StatBasketGameTeam', [
+            'foreignKey' => 'game_id',
+        ]);
+        $this->hasMany('StatBasketGameBox', [
+            'foreignKey' => 'game_id',
+        ]);
+        $this->hasMany('StatBasketGameOpponent', [
+            'foreignKey' => 'game_id',
+        ]);
+        $this->hasMany('StatBasketGamePerson', [
+            'foreignKey' => 'game_id',
         ]);
     }
 

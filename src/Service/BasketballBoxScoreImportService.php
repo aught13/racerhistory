@@ -417,11 +417,12 @@ class BasketballBoxScoreImportService
      *
      * @param int $gameId Game ID
      * @param string $text Extracted PDF text
+     * @param int|null $sourceTeamIndex Selected source team for the game's team
      * @return array<string, mixed>
      */
-    public function preview(int $gameId, string $text): array
+    public function preview(int $gameId, string $text, ?int $sourceTeamIndex = null): array
     {
-        return $this->buildPreview($gameId, $this->parser->parse($text), $text);
+        return $this->buildPreview($gameId, $this->parser->parse($text), $text, $sourceTeamIndex);
     }
 
     /**
@@ -433,7 +434,7 @@ class BasketballBoxScoreImportService
      */
     public function previewCsv(int $gameId, string $contents): array
     {
-        return $this->buildPreview($gameId, $this->csvParser->parse($contents), $contents);
+        return $this->buildPreview($gameId, $this->csvParser->parse($contents), $contents, 0, false);
     }
 
     /**
@@ -442,18 +443,30 @@ class BasketballBoxScoreImportService
      * @param int $gameId Game ID
      * @param array{date:string|null,teams:list<array{label:string,score:int|null,players:list<array<string,mixed>>,totals:array<string,int|null>}>,game_results?:array{attendance:string|null,officials:array<int|string,string>,period_scores:array<string,array<string,int>>},period_boxes?:array<string,array<string,array<string,int|null>>>} $parsed Parsed box score
      * @param string $rawText Source PDF text, when available
+     * @param int|null $sourceTeamIndex Selected source team for the game's team
+     * @param bool $showTeamMapping Whether the preview needs a user-selectable team mapping
      * @return array<string,mixed>
      */
-    private function buildPreview(int $gameId, array $parsed, string $rawText): array
-    {
+    private function buildPreview(
+        int $gameId,
+        array $parsed,
+        string $rawText,
+        ?int $sourceTeamIndex = null,
+        bool $showTeamMapping = true,
+    ): array {
+        if ($sourceTeamIndex !== null && !in_array($sourceTeamIndex, [0, 1], true)) {
+            throw new InvalidArgumentException('Choose one of the detected source teams.');
+        }
+
         $viewData = $this->getAdminImportData($gameId);
-        $teamIndex = $this->resolveTeamIndex($parsed['teams'], $viewData['game']);
+        $resolvedTeamIndex = $sourceTeamIndex ?? $this->resolveTeamIndex($parsed['teams'], $viewData['game']);
+        $hasResolvedTeamIndex = $resolvedTeamIndex !== null;
+        $teamIndex = $resolvedTeamIndex ?? 0;
         $warnings = [];
 
-        if ($teamIndex === null) {
-            $teamIndex = 0;
-            $warnings[] = 'The PDF teams could not be matched to this game. '
-                . 'Verify the team and opponent columns before saving.';
+        if (!$hasResolvedTeamIndex && $showTeamMapping) {
+            $warnings[] = 'The source teams could not be matched to this game. '
+                . 'Choose which source team represents the game team before saving.';
         }
 
         $team = $parsed['teams'][$teamIndex];
@@ -527,9 +540,18 @@ class BasketballBoxScoreImportService
             }
         }
 
+        $sourceTeamLabels = array_values(array_map(
+            static fn(array $sourceTeam): string => (string)($sourceTeam['label'] ?? ''),
+            $parsed['teams'],
+        ));
+
         return $viewData + [
             'rawText' => $rawText,
             'parsed' => $parsed,
+            'sourceTeamLabels' => $sourceTeamLabels,
+            'sourceTeamIndex' => $hasResolvedTeamIndex ? $teamIndex : '',
+            'appliedSourceTeamIndex' => $hasResolvedTeamIndex ? $teamIndex : '',
+            'showTeamMapping' => $showTeamMapping,
             'team' => $team,
             'opponent' => $opponent,
             'teamRows' => $teamRows,
@@ -551,6 +573,30 @@ class BasketballBoxScoreImportService
      */
     public function save(int $gameId, array $data): array
     {
+        if (in_array($data['source_type'] ?? null, ['pdf', 'html', 'text'], true)) {
+            $sourceTeamIndex = $data['source_team_index'] ?? null;
+            $appliedSourceTeamIndex = $data['applied_source_team_index'] ?? null;
+            if (!in_array($sourceTeamIndex, [0, 1, '0', '1'], true)) {
+                return [
+                    'success' => false,
+                    'saved' => 0,
+                    'skipped' => 0,
+                    'errors' => ['Choose which source team represents the game team before saving.'],
+                ];
+            }
+            if (
+                !in_array($appliedSourceTeamIndex, [0, 1, '0', '1'], true)
+                || (int)$sourceTeamIndex !== (int)$appliedSourceTeamIndex
+            ) {
+                return [
+                    'success' => false,
+                    'saved' => 0,
+                    'skipped' => 0,
+                    'errors' => ['Apply the selected team mapping and review the preview before saving.'],
+                ];
+            }
+        }
+
         $teamRows = $this->normalizeRows($data['team_rows'] ?? []);
         $opponentRows = $this->normalizeOpponentPlayerNames(
             $this->normalizeRows($data['opponent_rows'] ?? []),
@@ -1159,7 +1205,7 @@ class BasketballBoxScoreImportService
     private function normalizeName(string $name): string
     {
         $name = strtolower(trim($name));
-        $name = str_replace(['state', 'university'], ['st', ''], $name);
+        $name = str_replace(['state', 'university', 'kentucky'], ['st', '', 'ky'], $name);
 
         return preg_replace('/[^a-z0-9]/', '', $name) ?? '';
     }

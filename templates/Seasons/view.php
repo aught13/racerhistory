@@ -157,7 +157,7 @@ $this->start('css'); ?>
     <nav aria-label="breadcrumb" class="mb-3">
         <ol class="breadcrumb">
             <li class="breadcrumb-item">
-                <a href="<?= $this->Url->build(['controller' => 'Seasons', 'action' => 'index']) ?>">Seasons</a>
+                <a href="<?= $this->PublicScope->url(['controller' => 'Seasons', 'action' => 'index']) ?>">Seasons</a>
             </li>
             <li class="breadcrumb-item active" aria-current="page">
                 <?= h($teamName) ?> <?= h($seasonLabel) ?>
@@ -218,6 +218,7 @@ $this->start('css'); ?>
                     [
                         'sportKey' => $previousTeamSeason->team?->sport_key ?? 'all',
                         'teamId' => (int)($previousTeamSeason->team_id ?? 0),
+                        'teamName' => (string)($previousTeamSeason->team?->team_name ?? ''),
                     ],
                 )
                 : null;
@@ -227,6 +228,7 @@ $this->start('css'); ?>
                     [
                         'sportKey' => $nextTeamSeason->team?->sport_key ?? 'all',
                         'teamId' => (int)($nextTeamSeason->team_id ?? 0),
+                        'teamName' => (string)($nextTeamSeason->team?->team_name ?? ''),
                     ],
                 )
                 : null;

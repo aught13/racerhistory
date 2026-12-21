@@ -73,9 +73,15 @@ class PeopleController extends AppController
     private PeopleDirectoryService $peopleDirectoryService;
 
     /**
-     * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null}
+     * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null}
      */
-    private array $publicScope = ['valid' => true, 'error' => null, 'sportKey' => null, 'teamId' => null];
+    private array $publicScope = [
+        'valid' => true,
+        'error' => null,
+        'sportKey' => null,
+        'teamId' => null,
+        'teamName' => null,
+    ];
 
     /**
      * Create the controller with its people and view services.

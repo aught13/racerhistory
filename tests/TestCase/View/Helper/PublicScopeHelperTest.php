@@ -24,6 +24,7 @@ class PublicScopeHelperTest extends TestCase
             'valid' => true,
             'sportKey' => 'football',
             'teamId' => 3,
+            'teamName' => 'New York Giants',
         ]);
         $helper = new PublicScopeHelper($view);
 
@@ -39,7 +40,7 @@ class PublicScopeHelperTest extends TestCase
             '?' => [
                 'filter' => 'team',
                 'sport' => 'football',
-                'team' => '3',
+                'team' => 'New York Giants',
             ],
         ], $url);
     }
@@ -54,15 +55,36 @@ class PublicScopeHelperTest extends TestCase
             'valid' => true,
             'sportKey' => 'basketball',
             'teamId' => 1,
+            'teamName' => 'Los Angeles Lakers',
         ]);
         $helper = new PublicScopeHelper($view);
 
         $url = $helper->withScope(
             ['controller' => 'Seasons', 'action' => 'view', 3],
-            ['sportKey' => 'football', 'teamId' => 3],
+            ['sportKey' => 'football', 'teamId' => 3, 'teamName' => 'New York Giants'],
         );
 
         $this->assertSame('football', $url['?']['sport']);
-        $this->assertSame('3', $url['?']['team']);
+        $this->assertSame('New York Giants', $url['?']['team']);
+    }
+
+    /**
+     * @return void
+     */
+    public function testScopeOverrideCarriesTeamNameWithApostrophe(): void
+    {
+        $view = new AppView(new ServerRequest(['url' => '/games']));
+        $helper = new PublicScopeHelper($view);
+
+        $url = $helper->withScope(
+            ['controller' => 'Games', 'action' => 'index'],
+            [
+                'sportKey' => 'basketball',
+                'teamId' => 4,
+                'teamName' => "Women's Basketball",
+            ],
+        );
+
+        $this->assertSame("Women's Basketball", $url['?']['team']);
     }
 }

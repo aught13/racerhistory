@@ -7,6 +7,7 @@ use App\Service\SportConfigService;
 use ArrayObject;
 use Cake\Datasource\EntityInterface;
 use Cake\Event\EventInterface;
+use Cake\ORM\RulesChecker;
 use Cake\ORM\Table;
 use Cake\Validation\Validator;
 
@@ -43,6 +44,7 @@ use Cake\Validation\Validator;
  * - gender: Gender classification - M (Male), F (Female), C (Co-ed) (required)
  * - created_at: Timestamp when record was created
  * - updated_at: Timestamp when record was last modified
+ * @property \App\Model\Table\TeamSeasonsTable&\Cake\ORM\Association\HasMany $TeamSeasons
  * @mixin \Cake\ORM\Behavior\TimestampBehavior
  * @extends \Cake\ORM\Table<array{Timestamp: \Cake\ORM\Behavior\TimestampBehavior}>
  */
@@ -63,6 +65,9 @@ class TeamsTable extends Table
         $this->addBehavior('Timestamp', [
             'created' => 'created_at',
             'modified' => 'updated_at',
+        ]);
+        $this->hasMany('TeamSeasons', [
+            'foreignKey' => 'team_id',
         ]);
     }
 
@@ -143,6 +148,19 @@ class TeamsTable extends Table
             ->inList('gender', ['M', 'F', 'C'], 'Gender must be M (Male), F (Female), or C (Co-ed)');
 
         return $validator;
+    }
+
+    /**
+     * Enforce team-name uniqueness across all sports.
+     *
+     * @param \Cake\ORM\RulesChecker $rules Rules checker.
+     * @return \Cake\ORM\RulesChecker
+     */
+    public function buildRules(RulesChecker $rules): RulesChecker
+    {
+        $rules->add($rules->isUnique(['team_name'], 'Base team name must be unique.'));
+
+        return $rules;
     }
 
     /**

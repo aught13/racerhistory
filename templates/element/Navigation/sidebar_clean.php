@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Unified public navigation.
  *
  * @var \App\View\AppView $this
- * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null} $publicScope
+ * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null} $publicScope
  * @var array<string,string> $publicSportOptions
  * @var array<int,array{label:string,sportKey:string}> $publicTeamOptions
  * @var bool $showPublicSportSelector
@@ -27,9 +27,11 @@ $navLinkAttributes = static function (string $url) use ($currentTarget): array {
     return $attributes;
 };
 
-$publicScope = $publicScope ?? ['sportKey' => null, 'teamId' => null];
+$publicScope = $publicScope ?? ['sportKey' => null, 'teamId' => null, 'teamName' => null];
 $scopeSport = $publicScope['sportKey'] ?? 'all';
-$scopeTeam = $publicScope['teamId'] === null ? 'all' : (string)$publicScope['teamId'];
+$scopeTeam = $publicScope['teamName'] ?? (
+    $publicScope['teamId'] === null ? 'all' : (string)$publicScope['teamId']
+);
 $showPublicSportSelector = $showPublicSportSelector ?? false;
 $showPublicTeamSelector = $showPublicTeamSelector ?? false;
 $isStatsController = $isStatsController ?? false;
@@ -50,7 +52,7 @@ $withPublicScope = static function (string $url) use ($scopeSport, $scopeTeam): 
     $query['sport'] = $scopeSport;
     $query['team'] = $scopeTeam;
 
-    return (string)($parts['path'] ?? '/') . '?' . http_build_query($query);
+    return (string)($parts['path'] ?? '/') . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
 };
 $navLink = function (
     string $label,
@@ -139,7 +141,7 @@ $marginsLosingLinks = [
 
 <nav class="navbar navbar-expand-lg rh-navbar" aria-label="Primary navigation">
     <div class="navbar-container">
-        <a class="navbar-brand rh-logo-link" href="<?= $this->Url->build('/?' . http_build_query(['sport' => $scopeSport, 'team' => $scopeTeam])) ?>" aria-label="RacerHistory Home">
+        <a class="navbar-brand rh-logo-link" href="<?= $this->Url->build('/?' . http_build_query(['sport' => $scopeSport, 'team' => $scopeTeam], '', '&', PHP_QUERY_RFC3986)) ?>" aria-label="RacerHistory Home">
             <img src="<?= $this->Url->build('/img/logo.png') ?>" alt="" style="max-height: 32px; object-fit: contain;" loading="eager" class="rh-nav-logo">
         </a>
         <button class="navbar-toggler nav-link rh-nav-toggle-link" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"

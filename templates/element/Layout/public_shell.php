@@ -9,9 +9,9 @@
  * @var string $bodyClass
  * @var string $content
  * @var string $flash
- * @var array{sportKey:string|null,teamId:int|null} $publicScope
+ * @var array{sportKey:string|null,teamId:int|null,teamName:string|null} $publicScope
  * @var array<string,string> $publicSportOptions
- * @var array<int,array{label:string,sportKey:string}> $publicTeamOptions
+ * @var array<int,array{label:string,sportKey:string,teamName:string}> $publicTeamOptions
  * @var bool $showPublicSportSelector
  * @var bool $showPublicTeamSelector
  * @var bool $isStatsController
@@ -21,7 +21,7 @@
  * @var string|null $publicScopeSportLabel
  * @var bool $statsScopeSupported
  */
-$publicScope = $publicScope ?? ['sportKey' => null, 'teamId' => null];
+$publicScope = $publicScope ?? ['sportKey' => null, 'teamId' => null, 'teamName' => null];
 $publicSportOptions = $publicSportOptions ?? [];
 $publicTeamOptions = $publicTeamOptions ?? [];
 $showPublicSportSelector = $showPublicSportSelector ?? false;
@@ -34,8 +34,8 @@ $publicScopeSportLabel = $publicScopeSportLabel ?? null;
 $statsScopeSupported = $statsScopeSupported ?? false;
 $scopeQueryString = http_build_query([
     'sport' => $publicScope['sportKey'] ?? 'all',
-    'team' => $publicScope['teamId'] ?? 'all',
-]);
+    'team' => $publicScope['teamName'] ?? ($publicScope['teamId'] ?? 'all'),
+], '', '&', PHP_QUERY_RFC3986);
 ?>
 <a class="rh-skip-link" href="#main-content">Skip to main content</a>
 <div class="rh-page" data-controller="public-shell">

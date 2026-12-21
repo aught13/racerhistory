@@ -3,12 +3,14 @@ import "bootstrap/dist/js/bootstrap.bundle.min.js";
 import AdDeliveryController from "../controllers/ad_delivery_controller.js";
 import PublicShellController from "../controllers/public_shell_controller.js";
 import NavAccordionController from "../controllers/nav_accordion_controller.js";
+import StatsGlossaryController from "../controllers/stats_glossary_controller.js";
 import ThemeToggleController from "../controllers/theme_toggle_controller.js";
 
 export function registerPublicCoreControllers(stimulus) {
     stimulus.register("ad-delivery", AdDeliveryController);
     stimulus.register("public-shell", PublicShellController);
     stimulus.register("nav-accordion", NavAccordionController);
+    stimulus.register("stats-glossary", StatsGlossaryController);
     stimulus.register("theme-toggle", ThemeToggleController);
 
     // Prefetch heavier page modules on nav hover/interact to reduce

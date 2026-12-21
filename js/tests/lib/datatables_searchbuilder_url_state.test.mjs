@@ -49,12 +49,14 @@ beforeEach(() => {
     jest.spyOn(console, "error").mockImplementation(() => {});
     window.history.replaceState({}, "", "/");
     delete window.$;
+    delete window.luxon;
 });
 
 afterEach(() => {
     jest.restoreAllMocks();
     window.history.replaceState({}, "", "/");
     delete window.$;
+    delete window.luxon;
 });
 
 // ─── URL state serialization via copySearchBuilderLinkToClipboard ─────────────
@@ -501,5 +503,156 @@ describe("initSearchBuilderUrlState (internal) via registerSearchBuilderUrlState
         // Empty criteria → URL param should be deleted (no throw)
         expect(() => drawCallback()).not.toThrow();
         jest.useRealTimers();
+    });
+});
+
+describe("initializeSearchBuilderUrlState", () => {
+    test("restores legacy ISO dates in the configured Luxon format", async () => {
+        const state = {
+            criteria: [
+                {
+                    condition: "<",
+                    data: "Date",
+                    type: "date",
+                    value: ["1999-01-01", "1999-99-99"],
+                },
+                {
+                    logic: "OR",
+                    criteria: [
+                        {
+                            condition: ">",
+                            data: "Date",
+                            type: "date",
+                            value: ["1998-01-01"],
+                        },
+                    ],
+                },
+            ],
+            logic: "AND",
+        };
+        window.history.replaceState(
+            {},
+            "",
+            `/?searchBuilder=${encodeURIComponent(JSON.stringify(state))}`,
+        );
+        const dt = makeFullDt({ state: { criteria: [], logic: "AND" } });
+        dt.settings = jest.fn().mockReturnValue([
+            {
+                aoColumns: [
+                    { sTitle: "Date", searchBuilderType: "luxon-M/d/yyyy" },
+                ],
+            },
+        ]);
+        const fromISO = jest.fn((value) => ({
+            isValid: value !== "1999-99-99",
+            toFormat: jest
+                .fn()
+                .mockReturnValue(
+                    value === "1998-01-01" ? "1/1/1998" : "1/1/1999",
+                ),
+        }));
+        window.luxon = {
+            DateTime: {
+                fromISO,
+            },
+        };
+        const { restoreSearchBuilderStateFromUrl } =
+            await import("../../lib/datatables_searchbuilder_url_state.mjs");
+
+        await restoreSearchBuilderStateFromUrl(dt);
+
+        expect(fromISO).toHaveBeenCalledTimes(3);
+        expect(dt._rebuildMock).toHaveBeenCalledWith({
+            criteria: [
+                {
+                    condition: "<",
+                    data: "Date",
+                    type: "luxon-M/d/yyyy",
+                    value: ["1/1/1999", "1999-99-99"],
+                },
+                {
+                    logic: "OR",
+                    criteria: [
+                        {
+                            condition: ">",
+                            data: "Date",
+                            type: "luxon-M/d/yyyy",
+                            value: ["1/1/1998"],
+                        },
+                    ],
+                },
+            ],
+            logic: "AND",
+        });
+    });
+
+    test("restores URL criteria without clearing the SearchBuilder container", async () => {
+        const state = {
+            criteria: [
+                { condition: ">", data: "PProd", type: "num", value: ["100"] },
+            ],
+            logic: "AND",
+        };
+        window.history.replaceState(
+            {},
+            "",
+            `/?searchBuilder=${encodeURIComponent(JSON.stringify(state))}`,
+        );
+        const dt = makeFullDt({ state: { criteria: [], logic: "AND" } });
+        dt.on = jest.fn();
+        const { initializeSearchBuilderUrlState } =
+            await import("../../lib/datatables_searchbuilder_url_state.mjs");
+
+        initializeSearchBuilderUrlState(dt);
+        initializeSearchBuilderUrlState(dt);
+
+        expect(dt._rebuildMock).toHaveBeenCalledTimes(1);
+        expect(dt._rebuildMock).toHaveBeenCalledWith(state);
+        expect(dt._containerMock.empty).not.toHaveBeenCalled();
+        expect(dt.on).toHaveBeenCalledTimes(1);
+        expect(dt.on).toHaveBeenCalledWith(
+            "draw.dtSearchBuilderUrl",
+            expect.any(Function),
+        );
+    });
+
+    test("leaves the initial SearchBuilder unchanged without URL criteria", async () => {
+        const dt = makeFullDt();
+        dt.on = jest.fn();
+        const { initializeSearchBuilderUrlState } =
+            await import("../../lib/datatables_searchbuilder_url_state.mjs");
+
+        initializeSearchBuilderUrlState(dt);
+
+        expect(dt._rebuildMock).not.toHaveBeenCalled();
+        expect(dt._containerMock.empty).not.toHaveBeenCalled();
+        expect(dt.on).toHaveBeenCalledWith(
+            "draw.dtSearchBuilderUrl",
+            expect.any(Function),
+        );
+    });
+
+    test("waits for the SearchBuilder group to initialize", async () => {
+        const dt = makeFullDt({ noTopGroup: true });
+        let initHandler;
+        dt.one = jest.fn((event, handler) => {
+            initHandler = handler;
+        });
+        dt.on = jest.fn();
+        const { initializeSearchBuilderUrlState } =
+            await import("../../lib/datatables_searchbuilder_url_state.mjs");
+
+        initializeSearchBuilderUrlState(dt);
+
+        expect(dt.one).toHaveBeenCalledWith("init.dt", expect.any(Function));
+        expect(dt.on).not.toHaveBeenCalled();
+
+        dt._sbInstance.s.topGroup = {};
+        initHandler();
+
+        expect(dt.on).toHaveBeenCalledWith(
+            "draw.dtSearchBuilderUrl",
+            expect.any(Function),
+        );
     });
 });

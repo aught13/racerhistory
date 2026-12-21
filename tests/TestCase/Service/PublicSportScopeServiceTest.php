@@ -44,6 +44,7 @@ class PublicSportScopeServiceTest extends TestCase
             'error' => null,
             'sportKey' => null,
             'teamId' => null,
+            'teamName' => null,
         ], $this->service->resolve([]));
     }
 
@@ -127,12 +128,14 @@ class PublicSportScopeServiceTest extends TestCase
             'error' => null,
             'sportKey' => null,
             'teamId' => null,
+            'teamName' => null,
         ];
         $selectedScope = [
             'valid' => true,
             'error' => null,
             'sportKey' => 'football',
             'teamId' => 3,
+            'teamName' => 'New York Giants',
         ];
 
         $this->assertTrue($this->service->shouldShowPublicScopeBar('Seasons', 'index', [], $allScope));
@@ -175,6 +178,7 @@ class PublicSportScopeServiceTest extends TestCase
             'error' => null,
             'sportKey' => 'basketball',
             'teamId' => null,
+            'teamName' => null,
         ], $this->service->resolveGamesScope(['sport' => 'basketball', 'team' => 'all']));
     }
 
@@ -251,7 +255,49 @@ class PublicSportScopeServiceTest extends TestCase
             'error' => null,
             'sportKey' => 'football',
             'teamId' => 3,
+            'teamName' => 'New York Giants',
         ], $this->service->resolve(['team' => '3']));
+    }
+
+    /**
+     * Resolve a team scope by its base team name.
+     *
+     * @return void
+     */
+    public function testSelectedTeamNameResolvesToItsSportAndId(): void
+    {
+        $this->assertSame([
+            'valid' => true,
+            'error' => null,
+            'sportKey' => 'basketball',
+            'teamId' => 1,
+            'teamName' => 'Los Angeles Lakers',
+        ], $this->service->resolve([
+            'sport' => 'basketball',
+            'team' => 'Los Angeles Lakers',
+        ]));
+    }
+
+    /**
+     * Resolve a double-encoded team name while preserving its canonical value.
+     *
+     * @return void
+     */
+    public function testPercentEncodedTeamNameResolves(): void
+    {
+        $this->fetchTable('Teams')->updateAll(
+            ['team_name' => "Women's Basketball"],
+            ['id' => 2],
+        );
+
+        $scope = $this->service->resolve([
+            'sport' => 'basketball',
+            'team' => 'Women%27s%20Basketball',
+        ]);
+
+        $this->assertTrue($scope['valid']);
+        $this->assertSame(2, $scope['teamId']);
+        $this->assertSame("Women's Basketball", $scope['teamName']);
     }
 
     /**
@@ -304,6 +350,7 @@ class PublicSportScopeServiceTest extends TestCase
         $this->assertSame([
             'label' => "Giants Men's New York Giants (Football)",
             'sportKey' => 'football',
+            'teamName' => 'New York Giants',
         ], $teamOptions[3]);
     }
 

@@ -11,6 +11,7 @@ use Cake\I18n\Number;
 use Cake\Log\Log;
 use Cake\ORM\Query\SelectQuery as OrmSelectQuery;
 use Cake\Utility\Text;
+use InvalidArgumentException;
 
 /**
  * ImagesAdminService
@@ -28,6 +29,18 @@ use Cake\Utility\Text;
  */
 class ImagesAdminService
 {
+    /**
+     * Tag prefixes that represent single- or multi-value entity categories.
+     *
+     * @var array<string,array<int,string>>
+     */
+    private const BULK_TAG_CATEGORY_PREFIXES = [
+        'team' => ['team-'],
+        'teamseason' => ['teamseason-', 'team_season_roster-'],
+        'game' => ['game-'],
+        'person' => ['person-'],
+    ];
+
     /**
      * @var \App\Model\Table\ImagesTable
      */
@@ -155,6 +168,7 @@ class ImagesAdminService
         $filtered = (int)(clone $query)->count();
 
         $rows = $query
+            ->contain(['ImageTags'])
             ->order([$sortField => $orderDir])
             ->offset($start)
             ->limit($length)
@@ -184,11 +198,66 @@ class ImagesAdminService
             $status = (string)($rowData['status'] ?? 'unknown');
             $statusClass = strtolower($status) === 'active' ? 'bg-success' : 'bg-secondary';
 
+            $tagLabels = [];
+            $imageTags = $rowData['image_tags'] ?? [];
+            if (is_array($imageTags)) {
+                foreach ($imageTags as $imageTag) {
+                    if (!is_array($imageTag)) {
+                        continue;
+                    }
+
+                    $slug = trim((string)($imageTag['slug'] ?? ''));
+                    $label = trim((string)($imageTag['name'] ?? ''));
+                    if ($label === '') {
+                        $label = $slug;
+                    }
+                    if ($label !== '') {
+                        $tagLabels[$slug !== '' ? $slug : $label] = $label;
+                    }
+                }
+            }
+            ksort($tagLabels);
+
+            $tagBadges = [];
+            foreach ($tagLabels as $slug => $label) {
+                $tagBadges[] = sprintf(
+                    '<span class="badge bg-light text-dark border me-1 mb-1" title="%s">%s</span>',
+                    $this->escapeHtml((string)$slug),
+                    $this->escapeHtml($label),
+                );
+            }
+            $tagsHtml = $tagBadges !== []
+                ? implode(' ', $tagBadges)
+                : '<span class="text-muted">No tags</span>';
+
             $thumbUrl = '/img/storage/' . $path . '/' . $thumbData;
             $editUrl = '/admin/images/edit/' . $id;
+            $csrfToken = (string)($params['csrfToken'] ?? '');
+            $actions = sprintf(
+                '<div class="d-flex gap-1">'
+                . '<a href="%s" class="btn btn-sm btn-primary">Edit</a>'
+                . '<div class="tag-modal-trigger d-inline-block" '
+                . 'data-controller="tag-modal" data-tag-modal-subject-value="images" '
+                . 'data-tag-modal-subject-id-value="%d" data-tag-modal-csrf-token-value="%s">'
+                . '<button type="button" class="btn btn-sm btn-outline-primary" '
+                . 'data-action="click->tag-modal#open">Tag</button>'
+                . '<div id="tag-modal-host-images-%d" class="tag-modal-host" '
+                . 'data-tag-modal-target="host" aria-hidden="true"></div>'
+                . '</div></div>',
+                $this->escapeHtml($editUrl),
+                $id,
+                $this->escapeHtml($csrfToken),
+                $id,
+            );
 
             $data[] = [
                 'id' => $id,
+                'select' => sprintf(
+                    '<input type="checkbox" class="form-check-input js-admin-image-select" ' .
+                    'value="%d" aria-label="Select image #%d">',
+                    $id,
+                    $id,
+                ),
                 'preview' => sprintf(
                     '<img src="%s" alt="" ' .
                     'class="img-thumbnail js-admin-image-thumb" width="60" height="60" ' .
@@ -197,6 +266,7 @@ class ImagesAdminService
                     $this->escapeHtml($thumbUrl),
                 ),
                 'original_name' => $this->escapeHtml($name),
+                'tags' => $tagsHtml,
                 'mime' => '<code>' . $this->escapeHtml($mime) . '</code>',
                 'size' => $this->escapeHtml((string)Number::toReadableSize($byteSize)),
                 'dimensions' => $this->escapeHtml($dimensions),
@@ -205,10 +275,7 @@ class ImagesAdminService
                     $statusClass,
                     $this->escapeHtml($status),
                 ),
-                'actions' => sprintf(
-                    '<a href="%s" class="btn btn-sm btn-primary">Edit</a>',
-                    $this->escapeHtml($editUrl),
-                ),
+                'actions' => $actions,
             ];
         }
 
@@ -256,21 +323,29 @@ class ImagesAdminService
      */
     public function getBulkUploadFormData(): array
     {
-        $teamSeasonLabels = $this->teamSeasonService->getTeamSeasonsForSelect();
-        $gameLabels = $this->gameService->getRecentGamesForSelect(200);
-        $siteLabels = $this->siteService->getSitesForSelect();
-        $opponents = $this->opponentService->getOpponentsForSelect();
-        $teams = $this->teamService->getTeamsForSelect();
-        $sports = $this->getSportsForSelect();
+        $tagSelectionData = $this->getTagSelectionData();
 
-        return compact(
-            'teamSeasonLabels',
-            'gameLabels',
-            'siteLabels',
-            'opponents',
-            'teams',
-            'sports',
-        );
+        return [
+            'teamSeasonLabels' => $tagSelectionData['teamSeasons'],
+            'gameLabels' => $tagSelectionData['games'],
+            'siteLabels' => $tagSelectionData['sites'],
+            'opponents' => $tagSelectionData['opponents'],
+            'teams' => $tagSelectionData['teams'],
+            'sports' => $tagSelectionData['sports'],
+        ];
+    }
+
+    /**
+     * Build the data required by the shared image-tag selection form.
+     *
+     * @return array<string,mixed>
+     */
+    public function getBulkTagFormData(): array
+    {
+        return $this->getTagSelectionData() + [
+            'currentTags' => [],
+            'tagString' => '',
+        ];
     }
 
     /**
@@ -425,29 +500,13 @@ class ImagesAdminService
     public function getTagsPageData(int $id, mixed $identity = null): array
     {
         $image = $this->getImageWithTags($id, $identity, 'update');
-
-        $teams = $this->teamService->getTeamsForSelect();
-        $teamSeasons = $this->teamSeasonService->getTeamSeasonsForSelect();
-        $games = $this->gameService->getRecentGamesForSelect(200);
-        $sites = $this->siteService->getSitesForSelect();
-        $opponents = $this->opponentService->getOpponentsForSelect();
-        $sports = $this->getSportsForSelect();
-
         $ui = $this->imageTagUiService->formatTagsForUi($image->image_tags ?? []);
         $currentTags = $ui['currentTags'];
         $tagString = $ui['tagString'];
 
-        return compact(
-            'image',
-            'currentTags',
-            'teams',
-            'teamSeasons',
-            'games',
-            'sites',
-            'opponents',
-            'sports',
-            'tagString',
-        );
+        return ['image' => $image, 'currentTags' => $currentTags]
+            + $this->getTagSelectionData()
+            + ['tagString' => $tagString];
     }
 
     /**
@@ -464,6 +523,23 @@ class ImagesAdminService
         }
 
         return $sports;
+    }
+
+    /**
+     * Load the shared entity-selection options used by image tagging forms.
+     *
+     * @return array<string,mixed>
+     */
+    private function getTagSelectionData(): array
+    {
+        return [
+            'teams' => $this->teamService->getTeamsForSelect(),
+            'teamSeasons' => $this->teamSeasonService->getTeamSeasonsForSelect(),
+            'games' => $this->gameService->getRecentGamesForSelect(200),
+            'sites' => $this->siteService->getSitesForSelect(),
+            'opponents' => $this->opponentService->getOpponentsForSelect(),
+            'sports' => $this->getSportsForSelect(),
+        ];
     }
 
     /**
@@ -526,6 +602,93 @@ class ImagesAdminService
             $existingTagCount,
             count($appliedTags),
         ));
+    }
+
+    /**
+     * Find per-image tag conflicts before changing any image.
+     *
+     * @param array<int,mixed> $imageIds Image IDs selected for the action.
+     * @param array<string,mixed> $data Tag-selection form data.
+     * @param mixed $identity Current authenticated identity.
+     * @return array<int,array{imageId:int,imageName:string,categories:array<string,array{existing:array<int,array{slug:string,name:string}>,incoming:array<int,array{slug:string,name:string}>}>}>
+     */
+    public function getBulkTagConflicts(array $imageIds, array $data, mixed $identity = null): array
+    {
+        return $this->prepareBulkTagOperation($imageIds, $data, $identity)['conflicts'];
+    }
+
+    /**
+     * Add selected tags, applying explicit per-image resolutions for conflicts.
+     *
+     * @param array<int,mixed> $imageIds Image IDs selected for the action.
+     * @param array<string,mixed> $data Tag-selection form data.
+     * @param mixed $identity Current authenticated identity.
+     * @param array<int|string,array<string,string>> $resolutions Per-image conflict choices.
+     * @return int Number of images processed.
+     */
+    public function applyTagsToImages(
+        array $imageIds,
+        array $data,
+        mixed $identity = null,
+        array $resolutions = [],
+    ): int {
+        $operation = $this->prepareBulkTagOperation($imageIds, $data, $identity);
+        $this->validateBulkTagResolutions($operation['conflicts'], $resolutions);
+
+        $conflictsByImage = [];
+        foreach ($operation['conflicts'] as $conflict) {
+            $conflictsByImage[$conflict['imageId']] = $conflict['categories'];
+        }
+
+        $tagging = $this->taggingServiceFactory->forImages();
+
+        return $this->imagesTable->getConnection()->transactional(
+            function () use ($operation, $conflictsByImage, $resolutions, $tagging): int {
+                foreach ($operation['imageIds'] as $imageId) {
+                    $tagsToApply = $operation['tags'];
+                    $slugsToRemove = [];
+                    foreach ($conflictsByImage[$imageId] ?? [] as $category => $conflict) {
+                        $resolution = $resolutions[$imageId][$category];
+                        if ($category === 'person') {
+                            if ($resolution === 'keep_existing') {
+                                $tagsToApply = $this->filterBulkTagsForCategory($tagsToApply, 'person');
+                            } elseif ($resolution === 'replace') {
+                                $slugsToRemove = array_merge(
+                                    $slugsToRemove,
+                                    array_column($conflict['existing'], 'slug'),
+                                );
+                                foreach ($operation['imagesById'][$imageId]->image_tags ?? [] as $existingTag) {
+                                    $existingSlug = (string)($existingTag->get('slug') ?? '');
+                                    if (str_starts_with(strtolower($existingSlug), 'team_season_roster-')) {
+                                        $slugsToRemove[] = $existingSlug;
+                                    }
+                                }
+                            }
+
+                            continue;
+                        }
+
+                        if ($resolution === 'keep_existing') {
+                            $tagsToApply = $this->filterBulkTagsForCategory($tagsToApply, $category);
+                        } else {
+                            $slugsToRemove = array_merge(
+                                $slugsToRemove,
+                                array_column($conflict['existing'], 'slug'),
+                            );
+                        }
+                    }
+
+                    if ($slugsToRemove !== []) {
+                        $tagging->removeTagsBySlugs($imageId, array_values(array_unique($slugsToRemove)));
+                    }
+                    $tagging->attachTags($imageId, $tagsToApply);
+                }
+
+                $tagging->pruneOrphanedTags();
+
+                return count($operation['imageIds']);
+            },
+        );
     }
 
     /**
@@ -678,6 +841,270 @@ class ImagesAdminService
         }
 
         return $image;
+    }
+
+    /**
+     * Prepare the validated bulk-tag payload and identify per-image conflicts.
+     *
+     * @param array<int,mixed> $imageIds Submitted image IDs.
+     * @param array<string,mixed> $data Tag-selection form data.
+     * @param mixed $identity Current authenticated identity.
+     * @return array{
+     *     imageIds:array<int,int>,
+     *     tags:array<int,array{slug:string,name:string}>,
+     *     imagesById:array<int,\App\Model\Entity\Image>,
+     *     conflicts:array<int,array{
+     *         imageId:int,
+     *         imageName:string,
+     *         categories:array<string,array{
+     *             existing:array<int,array{slug:string,name:string}>,
+     *             incoming:array<int,array{slug:string,name:string}>
+     *         }>
+     *     }>
+     * }
+     */
+    private function prepareBulkTagOperation(array $imageIds, array $data, mixed $identity): array
+    {
+        $imageIds = $this->normalizePositiveIdList($imageIds, 'image');
+        if ($imageIds === []) {
+            throw new InvalidArgumentException('Select at least one image.');
+        }
+        if (!empty($data['roster_select'])) {
+            throw new InvalidArgumentException('Roster entries cannot be bulk tagged.');
+        }
+
+        $tagging = $this->taggingServiceFactory->forImages();
+        $tags = $tagging->normalizeTags($tagging->buildTagsFromData($data));
+        if ($tags === []) {
+            throw new InvalidArgumentException('Select at least one tag to add.');
+        }
+        foreach ($tags as $tag) {
+            if (str_starts_with(strtolower($tag['slug']), 'team_season_roster-')) {
+                throw new InvalidArgumentException('Roster entries cannot be bulk tagged.');
+            }
+        }
+
+        $incomingByCategory = $this->groupBulkTagCategories($tags);
+        foreach (['team', 'teamseason', 'game'] as $category) {
+            if (count($incomingByCategory[$category] ?? []) > 1) {
+                throw new InvalidArgumentException('Select at most one team, team season, and game tag.');
+            }
+        }
+
+        $query = $this->applyScope(
+            $identity,
+            'update',
+            $this->imagesTable->find(),
+            'Images',
+        )
+            ->where(['Images.id IN' => $imageIds])
+            ->contain(['ImageTags']);
+        $imagesById = [];
+        foreach ($query->all() as $image) {
+            if ($image instanceof Image) {
+                $imagesById[(int)$image->id] = $image;
+            }
+        }
+        if (count($imagesById) !== count($imageIds)) {
+            throw new RecordNotFoundException('One or more selected images could not be found or accessed.');
+        }
+
+        $conflicts = [];
+        foreach ($imageIds as $imageId) {
+            $image = $imagesById[$imageId];
+            $existingByCategory = $this->groupImageTagsByBulkCategory($image->image_tags ?? []);
+            $imageConflicts = [];
+            foreach (array_keys(self::BULK_TAG_CATEGORY_PREFIXES) as $category) {
+                $existing = $existingByCategory[$category] ?? [];
+                $incoming = $incomingByCategory[$category] ?? [];
+                if ($this->hasBulkTagConflict($existing, $incoming)) {
+                    $imageConflicts[$category] = [
+                        'existing' => $existing,
+                        'incoming' => $incoming,
+                    ];
+                }
+            }
+
+            if ($imageConflicts !== []) {
+                $imageName = trim((string)($image->get('original_name') ?? ''));
+                if ($imageName === '') {
+                    $imageName = (string)($image->get('filename') ?? '');
+                }
+                $conflicts[] = [
+                    'imageId' => $imageId,
+                    'imageName' => $imageName,
+                    'categories' => $imageConflicts,
+                ];
+            }
+        }
+
+        return compact('imageIds', 'tags', 'imagesById', 'conflicts');
+    }
+
+    /**
+     * Group tag payloads by conflict category and unique slug.
+     *
+     * @param array<int,array{slug:string,name:string}> $tags Normalized tag payloads.
+     * @return array<string,array<int,array{slug:string,name:string}>>
+     */
+    private function groupBulkTagCategories(array $tags): array
+    {
+        $groups = [];
+        foreach ($tags as $tag) {
+            $category = $this->getBulkTagCategory($tag['slug']);
+            if ($category === null) {
+                continue;
+            }
+            $groups[$category][$tag['slug']] ??= $tag;
+        }
+
+        foreach ($groups as $category => $tagsInCategory) {
+            $groups[$category] = array_values($tagsInCategory);
+        }
+
+        return $groups;
+    }
+
+    /**
+     * Group current image tags, including roster slugs in the team-season category.
+     *
+     * @param iterable<int,object> $imageTags Current image tag entities.
+     * @return array<string,array<int,array{slug:string,name:string}>>
+     */
+    private function groupImageTagsByBulkCategory(iterable $imageTags): array
+    {
+        $tags = [];
+        foreach ($imageTags as $imageTag) {
+            $tags[] = [
+                'slug' => (string)($imageTag->get('slug') ?? ''),
+                'name' => (string)($imageTag->get('name') ?? ''),
+            ];
+        }
+
+        return $this->groupBulkTagCategories($tags);
+    }
+
+    /**
+     * Resolve a normalized slug to the entity category it represents.
+     *
+     * @param string $slug Tag slug.
+     * @return string|null
+     */
+    private function getBulkTagCategory(string $slug): ?string
+    {
+        $slug = strtolower($slug);
+        foreach (self::BULK_TAG_CATEGORY_PREFIXES as $category => $prefixes) {
+            foreach ($prefixes as $prefix) {
+                if (str_starts_with($slug, $prefix)) {
+                    return $category;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Determine whether a proposed category tag conflicts with current image tags.
+     *
+     * @param array<int,array{slug:string,name:string}> $existing Current tags.
+     * @param array<int,array{slug:string,name:string}> $incoming Proposed tags.
+     * @return bool
+     */
+    private function hasBulkTagConflict(array $existing, array $incoming): bool
+    {
+        if ($existing === [] || $incoming === []) {
+            return false;
+        }
+
+        foreach ($incoming as $incomingTag) {
+            $matchesExisting = false;
+            foreach ($existing as $existingTag) {
+                if ($existingTag['slug'] === $incomingTag['slug']) {
+                    $matchesExisting = true;
+                    break;
+                }
+            }
+            if (!$matchesExisting) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Remove tags in the selected category from a proposed payload.
+     *
+     * @param array<int,array{slug:string,name:string}> $tags Tag payloads.
+     * @param string $category Category to remove.
+     * @return array<int,array{slug:string,name:string}>
+     */
+    private function filterBulkTagsForCategory(array $tags, string $category): array
+    {
+        return array_values(array_filter(
+            $tags,
+            fn(array $tag): bool => $this->getBulkTagCategory($tag['slug']) !== $category,
+        ));
+    }
+
+    /**
+     * Validate that a resolution was supplied for every detected conflict.
+     *
+     * @param array<int,array{imageId:int,imageName:string,categories:array<string,mixed>}> $conflicts
+     * @param array<int|string,array<string,string>> $resolutions
+     * @return void
+     */
+    private function validateBulkTagResolutions(array $conflicts, array $resolutions): void
+    {
+        foreach ($conflicts as $conflict) {
+            $imageId = $conflict['imageId'];
+            $imageResolutions = $resolutions[$imageId] ?? [];
+            if (!is_array($imageResolutions)) {
+                throw new InvalidArgumentException('Choose a resolution for each image tag conflict.');
+            }
+
+            foreach (array_keys($conflict['categories']) as $category) {
+                $choice = $imageResolutions[$category] ?? null;
+                $allowedChoices = $category === 'person'
+                    ? ['add', 'keep_existing', 'replace']
+                    : ['keep_existing', 'update'];
+                if (!is_string($choice) || !in_array($choice, $allowedChoices, true)) {
+                    throw new InvalidArgumentException('Choose a resolution for each image tag conflict.');
+                }
+            }
+        }
+    }
+
+    /**
+     * Normalize ID values into unique positive integers.
+     *
+     * @param array<int,mixed> $values Submitted ID values.
+     * @param string $label Input name for validation messages.
+     * @return array<int,int>
+     */
+    private function normalizePositiveIdList(array $values, string $label): array
+    {
+        $ids = [];
+        foreach ($values as $value) {
+            if (!is_int($value) && !is_string($value)) {
+                throw new InvalidArgumentException(ucfirst($label) . ' IDs must be positive integers.');
+            }
+
+            $rawId = trim((string)$value);
+            if ($rawId === '') {
+                continue;
+            }
+
+            $id = filter_var($rawId, FILTER_VALIDATE_INT);
+            if (!is_int($id) || $id <= 0) {
+                throw new InvalidArgumentException(ucfirst($label) . ' IDs must be positive integers.');
+            }
+
+            $ids[$id] = $id;
+        }
+
+        return array_values($ids);
     }
 
     /**

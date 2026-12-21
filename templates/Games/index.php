@@ -31,7 +31,7 @@ $descriptions = [
     'margins' => 'Biggest wins and worst losses',
     'series' => 'Head-to-head records vs opponents',
 ];
-$publicScope = $publicScope ?? ['sportKey' => null, 'teamId' => null];
+$publicScope = $publicScope ?? ['sportKey' => null, 'teamId' => null, 'teamName' => null];
 $showTeamSelectionPrompt = ($publicScope['teamId'] ?? null) === null;
 ?>
 <div class="container py-4" data-controller="games-search">

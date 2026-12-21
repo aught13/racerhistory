@@ -16,6 +16,7 @@ use Cake\Http\Exception\NotFoundException;
 use Cake\Http\Response;
 use Cake\Http\ServerRequest;
 use Cake\Routing\Router;
+use Cake\Utility\Inflector;
 
 /**
  * Public Stats Controller
@@ -55,7 +56,7 @@ use Cake\Routing\Router;
 class StatsController extends AppController
 {
     /**
-     * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null}|null
+     * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null}|null
      */
     private ?array $resolvedPublicScope = null;
 
@@ -169,7 +170,8 @@ class StatsController extends AppController
                 'action' => 'index',
                 '?' => [
                     'sport' => $scope['sportKey'] ?? 'all',
-                    'team' => $scope['teamId'] === null ? 'all' : (string)$scope['teamId'],
+                    'team' => $scope['teamName']
+                        ?? ($scope['teamId'] === null ? 'all' : (string)$scope['teamId']),
                 ],
             ]));
         }
@@ -185,6 +187,24 @@ class StatsController extends AppController
         parent::beforeRender($event);
         $this->set('statTypes', $this->statTypes);
         $this->set('socialImageUrl', Router::url('/img/logo.png', true));
+
+        $statType = Inflector::dasherize((string)$this->getRequest()->getParam('action'));
+        if (!isset($this->statTypes[$statType])) {
+            return;
+        }
+
+        $scope = $this->getResolvedPublicScope();
+        $sportLabel = $this->getSupportedSportOptions()[$scope['sportKey'] ?? ''] ?? 'Sport';
+        $statsHeading = $sportLabel . ' ' . $this->statTypes[$statType] . ' Stats';
+        if ($scope['teamName'] !== null) {
+            $statsHeading .= ' - ' . $scope['teamName'];
+        }
+
+        $this->set([
+            'statsHeading' => $statsHeading,
+            'statsIncludeTeamColumn' => $scope['teamId'] === null,
+            'statsHasAdvanced' => $scope['sportKey'] === 'basketball',
+        ]);
     }
 
     /**
@@ -220,6 +240,50 @@ class StatsController extends AppController
         $filters['limit'] = 0;
 
         return $filters;
+    }
+
+    /**
+     * Resolve the requested stats-table view.
+     *
+     * @return string
+     */
+    private function getStatsView(): string
+    {
+        $view = $this->getRequest()->getQuery('stats_view');
+        if ($view === null || $view === '') {
+            return 'totals';
+        }
+        if (!is_string($view) || !in_array($view, ['totals', 'per_game', 'advanced'], true)) {
+            throw new BadRequestException('Invalid statistics view.');
+        }
+
+        return $view;
+    }
+
+    /**
+     * Build report filters and request advanced calculations only when needed.
+     *
+     * @param string $statsView Selected statistics view.
+     * @return array<string,mixed>
+     */
+    private function getReportFilters(string $statsView): array
+    {
+        $filters = $this->getFilters();
+        if ($statsView === 'advanced') {
+            $filters['include_advanced'] = true;
+        }
+
+        return $filters;
+    }
+
+    /**
+     * Whether the current Stats query includes all teams.
+     *
+     * @return bool
+     */
+    private function includesAllTeams(): bool
+    {
+        return $this->getResolvedPublicScope()['teamId'] === null;
     }
 
     /**
@@ -287,7 +351,7 @@ class StatsController extends AppController
     /**
      * Resolve the validated public sport/team scope once per request.
      *
-     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null}
+     * @return array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null}
      */
     private function getResolvedPublicScope(): array
     {
@@ -351,18 +415,27 @@ class StatsController extends AppController
     {
         $sportId = $this->resolveSportId();
         $currentSport = $this->resolveCurrentSport();
+        $statsView = $this->getStatsView();
 
         if ($this->isJsonRequest()) {
-            $results = $this->statsService->searchPlayerSeasonStats($sportId, $this->getFilters());
+            $results = $this->statsService->searchPlayerSeasonStats(
+                $sportId,
+                $this->getReportFilters($statsView),
+            );
 
-            return $this->jsonResponse($this->statsViewService->playerSeasonRows($results, $sportId));
+            return $this->jsonResponse($this->statsViewService->playerSeasonRows(
+                $results,
+                $sportId,
+                $statsView,
+                $this->includesAllTeams(),
+            ));
         }
 
         $this->set('statType', 'player-season');
         $this->set('statTypeLabel', $this->statTypes['player-season']);
         $this->set('currentSport', $currentSport);
 
-        return null;
+        return $this->render('report');
     }
 
     /**
@@ -374,18 +447,27 @@ class StatsController extends AppController
     {
         $sportId = $this->resolveSportId();
         $currentSport = $this->resolveCurrentSport();
+        $statsView = $this->getStatsView();
 
         if ($this->isJsonRequest()) {
-            $results = $this->statsService->searchTeamSeasonStats($sportId, $this->getFilters());
+            $results = $this->statsService->searchTeamSeasonStats(
+                $sportId,
+                $this->getReportFilters($statsView),
+            );
 
-            return $this->jsonResponse($this->statsViewService->teamSeasonRows($results, $sportId));
+            return $this->jsonResponse($this->statsViewService->teamSeasonRows(
+                $results,
+                $sportId,
+                $statsView,
+                $this->includesAllTeams(),
+            ));
         }
 
         $this->set('statType', 'team-season');
         $this->set('statTypeLabel', $this->statTypes['team-season']);
         $this->set('currentSport', $currentSport);
 
-        return null;
+        return $this->render('report');
     }
 
     /**
@@ -397,18 +479,27 @@ class StatsController extends AppController
     {
         $sportId = $this->resolveSportId();
         $currentSport = $this->resolveCurrentSport();
+        $statsView = $this->getStatsView();
 
         if ($this->isJsonRequest()) {
-            $results = $this->statsService->searchTeamSeasonOpponentStats($sportId, $this->getFilters());
+            $results = $this->statsService->searchTeamSeasonOpponentStats(
+                $sportId,
+                $this->getReportFilters($statsView),
+            );
 
-            return $this->jsonResponse($this->statsViewService->teamSeasonRows($results, $sportId));
+            return $this->jsonResponse($this->statsViewService->teamSeasonRows(
+                $results,
+                $sportId,
+                $statsView,
+                $this->includesAllTeams(),
+            ));
         }
 
         $this->set('statType', 'team-season-opponent');
         $this->set('statTypeLabel', $this->statTypes['team-season-opponent']);
         $this->set('currentSport', $currentSport);
 
-        return null;
+        return $this->render('report');
     }
 
     /**
@@ -420,18 +511,27 @@ class StatsController extends AppController
     {
         $sportId = $this->resolveSportId();
         $currentSport = $this->resolveCurrentSport();
+        $statsView = $this->getStatsView();
 
         if ($this->isJsonRequest()) {
-            $results = $this->statsService->searchPlayerCareerStats($sportId, $this->getFilters());
+            $results = $this->statsService->searchPlayerCareerStats(
+                $sportId,
+                $this->getReportFilters($statsView),
+            );
 
-            return $this->jsonResponse($this->statsViewService->playerCareerRows($results, $sportId));
+            return $this->jsonResponse($this->statsViewService->playerCareerRows(
+                $results,
+                $sportId,
+                $statsView,
+                $this->includesAllTeams(),
+            ));
         }
 
         $this->set('statType', 'player-career');
         $this->set('statTypeLabel', $this->statTypes['player-career']);
         $this->set('currentSport', $currentSport);
 
-        return null;
+        return $this->render('report');
     }
 
     /**
@@ -443,18 +543,27 @@ class StatsController extends AppController
     {
         $sportId = $this->resolveSportId();
         $currentSport = $this->resolveCurrentSport();
+        $statsView = $this->getStatsView();
 
         if ($this->isJsonRequest()) {
-            $results = $this->statsService->searchPlayerGameStats($sportId, $this->getFilters());
+            $results = $this->statsService->searchPlayerGameStats(
+                $sportId,
+                $this->getReportFilters($statsView),
+            );
 
-            return $this->jsonResponse($this->statsViewService->playerGameRows($results, $sportId));
+            return $this->jsonResponse($this->statsViewService->playerGameRows(
+                $results,
+                $sportId,
+                $statsView,
+                $this->includesAllTeams(),
+            ));
         }
 
         $this->set('statType', 'player-game');
         $this->set('statTypeLabel', $this->statTypes['player-game']);
         $this->set('currentSport', $currentSport);
 
-        return null;
+        return $this->render('report');
     }
 
     /**
@@ -466,12 +575,22 @@ class StatsController extends AppController
     {
         $sportId = $this->resolveSportId();
         $currentSport = $this->resolveCurrentSport();
+        $statsView = $this->getStatsView();
 
         if ($this->isJsonRequest()) {
-            $results = $this->statsService->searchTeamGameStats($sportId, $this->getFilters());
+            $results = $this->statsService->searchTeamGameStats(
+                $sportId,
+                $this->getReportFilters($statsView),
+            );
 
             return $this->jsonResponse(
-                $this->statsViewService->teamGameRows($results, $sportId, 'team-game'),
+                $this->statsViewService->teamGameRows(
+                    $results,
+                    $sportId,
+                    'team-game',
+                    $statsView,
+                    $this->includesAllTeams(),
+                ),
             );
         }
 
@@ -479,7 +598,7 @@ class StatsController extends AppController
         $this->set('statTypeLabel', $this->statTypes['team-game']);
         $this->set('currentSport', $currentSport);
 
-        return null;
+        return $this->render('report');
     }
 
     /**
@@ -491,12 +610,22 @@ class StatsController extends AppController
     {
         $sportId = $this->resolveSportId();
         $currentSport = $this->resolveCurrentSport();
+        $statsView = $this->getStatsView();
 
         if ($this->isJsonRequest()) {
-            $results = $this->statsService->searchOpponentTeamGameStats($sportId, $this->getFilters());
+            $results = $this->statsService->searchOpponentTeamGameStats(
+                $sportId,
+                $this->getReportFilters($statsView),
+            );
 
             return $this->jsonResponse(
-                $this->statsViewService->teamGameRows($results, $sportId, 'opponent-team-game'),
+                $this->statsViewService->teamGameRows(
+                    $results,
+                    $sportId,
+                    'opponent-team-game',
+                    $statsView,
+                    $this->includesAllTeams(),
+                ),
             );
         }
 
@@ -504,7 +633,7 @@ class StatsController extends AppController
         $this->set('statTypeLabel', $this->statTypes['opponent-team-game']);
         $this->set('currentSport', $currentSport);
 
-        return $this->render('team_game');
+        return $this->render('report');
     }
 
     /**
@@ -516,12 +645,21 @@ class StatsController extends AppController
     {
         $sportId = $this->resolveSportId();
         $currentSport = $this->resolveCurrentSport();
+        $statsView = $this->getStatsView();
 
         if ($this->isJsonRequest()) {
-            $results = $this->statsService->searchOpponentPlayerGameStats($sportId, $this->getFilters());
+            $results = $this->statsService->searchOpponentPlayerGameStats(
+                $sportId,
+                $this->getReportFilters($statsView),
+            );
 
             return $this->jsonResponse(
-                $this->statsViewService->opponentPlayerGameRows($results, $sportId),
+                $this->statsViewService->opponentPlayerGameRows(
+                    $results,
+                    $sportId,
+                    $statsView,
+                    $this->includesAllTeams(),
+                ),
             );
         }
 
@@ -529,7 +667,7 @@ class StatsController extends AppController
         $this->set('statTypeLabel', $this->statTypes['opponent-player-game']);
         $this->set('currentSport', $currentSport);
 
-        return null;
+        return $this->render('report');
     }
 
     /**

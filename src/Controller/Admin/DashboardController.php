@@ -5,9 +5,13 @@ namespace App\Controller\Admin;
 
 use App\Service\BasketballOpponentNameNormalizationService;
 use App\Service\DashboardAdminService;
+use App\Service\DataCompletenessAdminService;
 use Cake\Controller\ComponentRegistry;
+use Cake\Http\Exception\BadRequestException;
+use Cake\Http\Exception\NotFoundException;
 use Cake\Http\Response;
 use Cake\Http\ServerRequest;
+use InvalidArgumentException;
 
 /**
  * Admin Dashboard Controller
@@ -52,12 +56,14 @@ class DashboardController extends AppController
      *
      * @param \Cake\Http\ServerRequest $request The current request.
      * @param \App\Service\DashboardAdminService $dashboardAdminService The dashboard administration service.
+     * @param \App\Service\DataCompletenessAdminService $dataCompletenessAdminService Data completeness reporting service.
      * @param \App\Service\BasketballOpponentNameNormalizationService $opponentNameNormalizationService The opponent name normalization service.
      * @param \Cake\Controller\ComponentRegistry|null $components The component registry.
      */
     public function __construct(
         ServerRequest $request,
         private DashboardAdminService $dashboardAdminService,
+        private DataCompletenessAdminService $dataCompletenessAdminService,
         private BasketballOpponentNameNormalizationService $opponentNameNormalizationService,
         ?ComponentRegistry $components = null,
     ) {
@@ -79,6 +85,60 @@ class DashboardController extends AppController
         $this->set('title', 'Admin Dashboard');
         $this->set('audit', $dashboardData['audit']);
         $this->set('counts', $dashboardData['counts']);
+        $this->set(
+            'completeness',
+            $this->dataCompletenessAdminService->getSummary($this->request->getAttribute('identity')),
+        );
+    }
+
+    /**
+     * Show completeness-check counts or a paginated list for one check.
+     *
+     * @return void
+     */
+    public function dataCompleteness(): void
+    {
+        $this->request->allowMethod(['get']);
+        $identity = $this->request->getAttribute('identity');
+        $checkKey = $this->request->getQuery('check');
+
+        if ($checkKey === null) {
+            $this->set('title', 'Data Completeness');
+            $this->set('completeness', $this->dataCompletenessAdminService->getSummary($identity));
+
+            return;
+        }
+        if (!is_string($checkKey) || trim($checkKey) === '') {
+            throw new NotFoundException('Data completeness check not found.');
+        }
+
+        $pageValue = $this->request->getQuery('page');
+        $page = is_scalar($pageValue) && ctype_digit((string)$pageValue)
+            ? max(1, (int)$pageValue)
+            : 1;
+        $filters = [
+            'team_season_id' => $this->request->getQuery('team_season_id'),
+            'game_date_from' => $this->request->getQuery('game_date_from'),
+            'game_date_to' => $this->request->getQuery('game_date_to'),
+            'include_redshirted' => $this->request->getQuery('include_redshirted'),
+            'sort' => $this->request->getQuery('sort'),
+        ];
+        try {
+            $checkData = $this->dataCompletenessAdminService->getCheckData(
+                $checkKey,
+                $page,
+                $identity,
+                $filters,
+            );
+        } catch (InvalidArgumentException $exception) {
+            throw new BadRequestException($exception->getMessage());
+        }
+        if ($checkData === null) {
+            throw new NotFoundException('Data completeness check not found.');
+        }
+
+        $this->set('title', 'Data Completeness');
+        $this->set($checkData);
     }
 
     /**

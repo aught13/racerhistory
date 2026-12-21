@@ -112,6 +112,15 @@ class RbacPermissionServiceTest extends TestCase
         $this->assertFalse($this->service->canAccessAdminRequest($contributor, 'Games', 'delete'));
         $this->assertFalse($this->service->canAccessAdminRequest($contributor, 'Unknown', 'index'));
         $this->assertFalse($this->service->canAccessAdminRequest($contributor, 'Games', 'unknownAction'));
+
+        $blogger = [
+            'id' => 3,
+            'role' => 'blogger',
+            'role_id' => 2,
+            'status' => 'active',
+            'active' => true,
+        ];
+        $this->assertTrue($this->service->canAccessAdminRequest($blogger, 'Images', 'bulkTags'));
     }
 
     /**

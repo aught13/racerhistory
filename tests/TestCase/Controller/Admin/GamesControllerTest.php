@@ -229,16 +229,26 @@ class GamesControllerTest extends TestCase
         $this->enableCsrfToken();
         $this->enableSecurityToken();
 
-        $today = new DateTimeImmutable('today');
-        $futureDate = $today->modify('+30 days');
+        $futureDate = (new DateTimeImmutable('today'))->modify('+30 days');
+        $futureYear = (int)$futureDate->format('Y');
         $seasonsTable = $this->getTableLocator()->get('Seasons');
-        $season = $seasonsTable->get(3);
-        $season->set('start', (int)$today->format('Y'));
-        $season->set('end', (int)$futureDate->format('Y'));
+        $season = $seasonsTable->newEntity([
+            'start' => $futureYear,
+            'end' => $futureYear,
+        ]);
         $seasonsTable->saveOrFail($season);
 
+        $teamSeasonsTable = $this->getTableLocator()->get('TeamSeasons');
+        $teamSeason = $teamSeasonsTable->newEntity([
+            'team_id' => 1,
+            'season_id' => (int)$season->get('id'),
+            'semester' => 1,
+        ]);
+        $teamSeasonsTable->saveOrFail($teamSeason);
+        $teamSeasonId = (int)$teamSeason->get('id');
+
         $data = [
-            'team_season_id' => 2,
+            'team_season_id' => $teamSeasonId,
             'game_date' => $futureDate->format('Y-m-d'),
             'game_time' => '18:00',
             'game_type_id' => 1,
@@ -249,8 +259,8 @@ class GamesControllerTest extends TestCase
             'periods' => 2,
         ];
 
-        $this->post('/admin/games/add?team_season_id=2', $data);
-        $this->assertRedirectContains('/admin/games/add?team_season_id=2');
+        $this->post('/admin/games/add?team_season_id=' . $teamSeasonId, $data);
+        $this->assertRedirectContains('/admin/games/add?team_season_id=' . $teamSeasonId);
     }
 
     /**
@@ -297,6 +307,54 @@ class GamesControllerTest extends TestCase
             'prefix' => 'Admin',
             'controller' => 'StatBasketGameBox',
             'action' => 'gameBox',
+            '1',
+        ]);
+    }
+
+    /**
+     * LiveStats import action is available on the basketball results edit form only.
+     *
+     * @return void
+     */
+    public function testResultsEditOffersSaveAndImportLiveStatsForBasketball(): void
+    {
+        $this->mockIdentity();
+        $this->get('/admin/games/edit/1?mode=results');
+
+        $this->assertResponseOk();
+        $this->assertResponseContains('Save and Import LiveStats');
+        $this->assertResponseContains('value="livestats_import"');
+
+        $this->get('/admin/games/edit/1?mode=details');
+        $this->assertResponseOk();
+        $this->assertResponseNotContains('Save and Import LiveStats');
+    }
+
+    /**
+     * Saving from the results form redirects to the basketball LiveStats importer.
+     *
+     * @return void
+     */
+    public function testEditPostSaveAndImportLiveStatsRedirectsToImporter(): void
+    {
+        $this->mockIdentity();
+        $this->enableCsrfToken();
+        $this->enableSecurityToken();
+
+        $this->post('/admin/games/edit/1?mode=results', [
+            'team_season_id' => 1,
+            'game_date' => '2024-01-15',
+            'hrn' => 1,
+            'periods' => 2,
+            'period_1_team' => '36',
+            'period_1_opponent' => '31',
+            'save_action' => 'livestats_import',
+        ]);
+
+        $this->assertRedirect([
+            'prefix' => 'Admin',
+            'controller' => 'BasketballBoxScoreImport',
+            'action' => 'index',
             '1',
         ]);
     }

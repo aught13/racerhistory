@@ -8,7 +8,7 @@ declare(strict_types=1);
  * @var \App\View\AppView $this
  * @var mixed $teamFilter
  * @var mixed $viewMode
- * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null} $publicScope
+ * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null} $publicScope
  */
 $this->assign('title', 'Team Seasons');
 

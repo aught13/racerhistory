@@ -143,6 +143,7 @@ class RbacPermissionService
         'writeAdsTxt' => 'update',
         'saveSettings' => 'update',
         'tags' => 'update',
+        'bulkTags' => 'update',
         'manipulate' => 'update',
         'cropThumb' => 'update',
         'cropHero' => 'update',

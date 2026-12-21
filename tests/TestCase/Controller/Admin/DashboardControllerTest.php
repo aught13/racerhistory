@@ -27,6 +27,8 @@ class DashboardControllerTest extends TestCase
         'app.Teams',
         'app.Games',
         'app.Images',
+        'app.ImageTags',
+        'app.ImagesImageTags',
         'app.StatBasketGameOpponent',
     ];
 
@@ -371,6 +373,106 @@ class DashboardControllerTest extends TestCase
         // The small box <h3> should contain a digit (could be 0 with empty fixtures)
         $body = (string)$this->_response->getBody();
         $this->assertMatchesRegularExpression('/<h3>\d+<\/h3>/', $body);
+    }
+
+    /**
+     * Test the dashboard exposes the completeness summary and drill-down links.
+     */
+    public function testDashboardContainsDataCompletenessChecks(): void
+    {
+        $this->get('/admin');
+        $this->assertResponseOk();
+        $this->assertResponseContains('Data Completeness');
+        $this->assertResponseContains('admin-completeness-summary');
+        $this->assertResponseContains('data-completeness');
+    }
+
+    /**
+     * Test the completeness page and its record drill-down render.
+     */
+    public function testDataCompletenessPageAndCheck(): void
+    {
+        $this->get('/admin/dashboard/data-completeness');
+        $this->assertResponseOk();
+        $this->assertResponseContains('Data Completeness');
+        $this->assertResponseContains('Past games without final scores');
+        $this->assertResponseContains('Images without tags');
+
+        $this->get('/admin/dashboard/data-completeness?check=seasons-without-team-seasons');
+        $this->assertResponseOk();
+        $this->assertResponseContains('Seasons without team seasons');
+        $this->assertResponseContains('No incomplete records found for this check.');
+    }
+
+    /**
+     * Check blocks with no findings are hidden on the dashboard, but remain on the full report.
+     *
+     * @return void
+     */
+    public function testDashboardOnlyShowsCompletenessChecksWithFindings(): void
+    {
+        $this->get('/admin');
+        $this->assertResponseOk();
+        $this->assertResponseContains('Images without tags');
+        $this->assertResponseNotContains('Past games without final scores');
+    }
+
+    /**
+     * Test game completeness reports expose team-season/date filters and validate query values.
+     */
+    public function testGameCompletenessFilters(): void
+    {
+        $gameChecks = [
+            'past-games-without-final-scores',
+            'past-games-without-team-game-totals',
+            'past-games-without-player-game-stats',
+            'past-games-without-opponent-totals',
+            'past-games-without-opponent-individual-stats',
+        ];
+        foreach ($gameChecks as $checkKey) {
+            $this->get('/admin/dashboard/data-completeness?check=' . $checkKey);
+            $this->assertResponseOk();
+            $this->assertResponseContains('name="team_season_id"');
+            $this->assertResponseContains('name="game_date_from"');
+            $this->assertResponseContains('name="game_date_to"');
+            $this->assertResponseContains('name="sort"');
+        }
+
+        $seasonChecks = [
+            'team-seasons-without-rosters',
+            'team-seasons-without-team-totals',
+            'team-seasons-without-opponent-totals',
+            'rosters-without-player-season-totals',
+        ];
+        foreach ($seasonChecks as $checkKey) {
+            $this->get('/admin/dashboard/data-completeness?check=' . $checkKey);
+            $this->assertResponseOk();
+            $this->assertResponseContains('name="team_season_id"');
+            $this->assertResponseContains('name="sort"');
+            $this->assertResponseNotContains('name="game_date_from"');
+        }
+
+        $this->get('/admin/dashboard/data-completeness?check=rosters-without-player-season-totals');
+        $this->assertResponseOk();
+        $this->assertResponseContains('name="include_redshirted"');
+        $this->assertResponseContains('Include redshirted players');
+
+        $this->get('/admin/dashboard/data-completeness?check=past-games-without-final-scores&game_date_from=2025-02-30');
+        $this->assertResponseCode(400);
+
+        $this->get(
+            '/admin/dashboard/data-completeness?check=rosters-without-player-season-totals&include_redshirted=yes',
+        );
+        $this->assertResponseCode(400);
+    }
+
+    /**
+     * Test invalid or inaccessible completeness checks return not found.
+     */
+    public function testDataCompletenessRejectsUnknownCheck(): void
+    {
+        $this->get('/admin/dashboard/data-completeness?check=not-a-real-check');
+        $this->assertResponseCode(404);
     }
 
     /**

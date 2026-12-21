@@ -13,7 +13,7 @@ use App\Service\SocialImageService;
  * @var array<int,array{sport:\App\Model\Entity\Sport,totals:array,seasons:array<int,array{teamSeason:\App\Model\Entity\TeamSeason,stats:array}>,minYear:int|null,maxYear:int|null}> $careerStatsBySport
  * @var array<int,array{sportId:int,sport:\App\Model\Entity\Sport,seasons:array<int,array{teamSeason:\App\Model\Entity\TeamSeason,rosterId:int,label:string,startYear:int}>,activeSeasonId:int|null}> $gameLogGroups
  * @var bool $showAllHistory
- * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null} $publicScope
+ * @var array{valid:bool,error:string|null,sportKey:string|null,teamId:int|null,teamName:string|null} $publicScope
  * @var \App\View\AppView $this
  */
 
@@ -217,6 +217,7 @@ $formatSeasonLabel = static function ($season): string {
                                     ], [
                                         'sportKey' => (string)($team->sport_key ?? ''),
                                         'teamId' => (int)($team->id ?? 0),
+                                        'teamName' => (string)($team->team_name ?? ''),
                                     ]);
                                     $number = $entry?->jersey_number ?? $entry?->roster_number ?? null;
                                     $position = $entry?->roster_position ?? null;
@@ -356,6 +357,7 @@ $formatSeasonLabel = static function ($season): string {
                                         ], [
                                             'sportKey' => (string)($teamSeason->team->sport_key ?? ''),
                                             'teamId' => (int)($teamSeason->team->id ?? 0),
+                                            'teamName' => (string)($teamSeason->team->team_name ?? ''),
                                         ]);
                                         ?>
                                         <li class="nav-item" role="presentation">
@@ -392,6 +394,7 @@ $formatSeasonLabel = static function ($season): string {
                                         ], [
                                             'sportKey' => (string)($teamSeason->team->sport_key ?? ''),
                                             'teamId' => (int)($teamSeason->team->id ?? 0),
+                                            'teamName' => (string)($teamSeason->team->team_name ?? ''),
                                         ]);
                                         ?>
                                         <div

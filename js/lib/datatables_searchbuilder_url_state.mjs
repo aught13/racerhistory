@@ -3,11 +3,13 @@
  * Automatically adds URL-based state persistence to all SearchBuilder instances
  */
 
+const initializedSearchBuilderInstances = new WeakSet();
+
 /**
  * Get SearchBuilder state from URL parameter
  * @returns {object|null} Parsed state object or null
  */
-function getSearchBuilderStateFromUrl() {
+export function getSearchBuilderStateFromUrl() {
     const params = new URLSearchParams(window.location.search);
     const stateStr = params.get("searchBuilder");
     if (!stateStr) {
@@ -55,11 +57,79 @@ function updateUrlWithSearchBuilderState(dt) {
     }
 }
 
+function normalizeLuxonDateCriteria(state, columns) {
+    if (!state || !Array.isArray(state.criteria) || columns.length === 0) {
+        return state;
+    }
+
+    const normalizeCriteria = (criteria) => {
+        let changed = false;
+        const normalizedCriteria = criteria.map((criterion) => {
+            if (!criterion || typeof criterion !== "object") {
+                return criterion;
+            }
+            if (Array.isArray(criterion.criteria)) {
+                const nestedCriteria = normalizeCriteria(criterion.criteria);
+                if (nestedCriteria === criterion.criteria) {
+                    return criterion;
+                }
+                changed = true;
+                return { ...criterion, criteria: nestedCriteria };
+            }
+
+            const column = columns.find(
+                (candidate) => candidate.sTitle === criterion.data,
+            );
+            const type = column?.searchBuilderType;
+            if (
+                typeof type !== "string" ||
+                !type.startsWith("luxon-") ||
+                !Array.isArray(criterion.value)
+            ) {
+                return criterion;
+            }
+
+            const dateFormat = type.slice("luxon-".length);
+            const values = criterion.value.map((value) => {
+                if (
+                    typeof value !== "string" ||
+                    !/^\d{4}-\d{2}-\d{2}$/.test(value)
+                ) {
+                    return value;
+                }
+
+                const dateTime = window.luxon?.DateTime;
+                if (!dateTime) {
+                    throw new Error(
+                        "Luxon is required to restore formatted date filters",
+                    );
+                }
+                const date = dateTime.fromISO(value);
+                return date.isValid ? date.toFormat(dateFormat) : value;
+            });
+            const typeChanged = criterion.type !== type;
+            const valuesChanged = values.some(
+                (value, index) => value !== criterion.value[index],
+            );
+            if (!typeChanged && !valuesChanged) {
+                return criterion;
+            }
+
+            changed = true;
+            return { ...criterion, type, value: values };
+        });
+        return changed ? normalizedCriteria : criteria;
+    };
+
+    const criteria = normalizeCriteria(state.criteria);
+    return criteria === state.criteria ? state : { ...state, criteria };
+}
+
 /**
  * Restore SearchBuilder state from URL
  * @param {object} dt DataTables instance
  */
-async function restoreSearchBuilderStateFromUrl(dt) {
+export async function restoreSearchBuilderStateFromUrl(dt) {
     if (!dt || !dt.searchBuilder) {
         return;
     }
@@ -73,66 +143,61 @@ async function restoreSearchBuilderStateFromUrl(dt) {
         const sbInstance =
             dt.context && dt.context[0] && dt.context[0]._searchBuilder;
         if (!sbInstance || !sbInstance.s || !sbInstance.s.topGroup) {
-            // Retry after a short delay if topGroup not ready
-            setTimeout(() => restoreSearchBuilderStateFromUrl(dt), 100);
             return;
         }
 
-        // Clear existing criteria
-        const container = dt.searchBuilder.container();
-        if (container) {
-            container.empty();
-        }
-
-        // Rebuild with state
-        dt.searchBuilder.rebuild(state);
-        console.log("SearchBuilder state restored from URL:", state);
-
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        const settings = typeof dt.settings === "function" ? dt.settings() : [];
+        const columns = settings?.[0]?.aoColumns ?? [];
+        const normalizedState = normalizeLuxonDateCriteria(state, columns);
+        dt.searchBuilder.rebuild(normalizedState);
+        console.log("SearchBuilder state restored from URL:", normalizedState);
     } catch (err) {
         console.warn("Failed to restore SearchBuilder state from URL:", err);
     }
 }
 
 /**
- * Initialize URL state management for a DataTables instance with SearchBuilder
- * @param {object} settings DataTables settings object
+ * Initialize URL state management for a DataTables instance with SearchBuilder.
+ * @param {object} dt DataTables API instance
  */
-function initSearchBuilderUrlState(settings) {
-    const dt = new window.$.fn.dataTable.Api(settings);
-
-    // Check if this table has SearchBuilder
+export function initializeSearchBuilderUrlState(dt) {
+    if (!dt || !dt.searchBuilder) {
+        return;
+    }
     const hasSearchBuilder =
         dt.context && dt.context[0] && dt.context[0]._searchBuilder;
     if (!hasSearchBuilder) {
         return;
     }
 
-    // Wait for SearchBuilder to be fully initialized
-    setTimeout(() => {
-        if (!dt.searchBuilder) {
-            return;
-        }
+    const sbInstance = dt.context[0]._searchBuilder;
+    if (!sbInstance.s?.topGroup) {
+        dt.one("init.dt", () => initializeSearchBuilderUrlState(dt));
+        return;
+    }
+    if (initializedSearchBuilderInstances.has(sbInstance)) {
+        return;
+    }
+    initializedSearchBuilderInstances.add(sbInstance);
 
-        // Restore state from URL on init
-        restoreSearchBuilderStateFromUrl(dt);
+    restoreSearchBuilderStateFromUrl(dt);
 
-        // Update URL whenever SearchBuilder state changes
-        dt.on("draw.dtSearchBuilderUrl", () => {
-            updateUrlWithSearchBuilderState(dt);
-        });
+    dt.on("draw.dtSearchBuilderUrl", () => {
+        updateUrlWithSearchBuilderState(dt);
+    });
 
-        // Also listen for SearchBuilder-specific rebuild events
-        const sbInstance =
-            dt.context && dt.context[0] && dt.context[0]._searchBuilder;
-        if (sbInstance && sbInstance.dom && sbInstance.dom.container) {
-            window
-                .$(sbInstance.dom.container)
-                .on("click.dtSearchBuilderUrl", "button", () => {
-                    setTimeout(() => updateUrlWithSearchBuilderState(dt), 100);
-                });
-        }
-    }, 500);
+    if (sbInstance.dom?.container) {
+        window
+            .$(sbInstance.dom.container)
+            .on("click.dtSearchBuilderUrl", "button", () => {
+                setTimeout(() => updateUrlWithSearchBuilderState(dt), 100);
+            });
+    }
+}
+
+function initSearchBuilderUrlState(settings) {
+    const dt = new window.$.fn.dataTable.Api(settings);
+    initializeSearchBuilderUrlState(dt);
 }
 
 /**

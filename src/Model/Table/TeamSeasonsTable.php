@@ -45,6 +45,10 @@ use Cake\Validation\Validator;
  * - updated_at: Timestamp when record was last modified
  * @property \App\Model\Table\TeamsTable&\Cake\ORM\Association\BelongsTo $Teams
  * @property \App\Model\Table\SeasonsTable&\Cake\ORM\Association\BelongsTo $Seasons
+ * @property \App\Model\Table\GamesTable&\Cake\ORM\Association\HasMany $Games
+ * @property \App\Model\Table\TeamSeasonRostersTable&\Cake\ORM\Association\HasMany $TeamSeasonRosters
+ * @property \App\Model\Table\StatBasketSeasonOpponentTable&\Cake\ORM\Association\HasMany $StatBasketSeasonOpponent
+ * @property \App\Model\Table\StatBasketSeasonTeamTable&\Cake\ORM\Association\HasMany $StatBasketSeasonTeam
  * @mixin \Cake\ORM\Behavior\TimestampBehavior
  * @extends \Cake\ORM\Table<array{Timestamp: \Cake\ORM\Behavior\TimestampBehavior}>
  */
@@ -76,6 +80,18 @@ class TeamSeasonsTable extends Table
         $this->belongsTo('Seasons', [
             'foreignKey' => 'season_id',
             'joinType' => 'INNER',
+        ]);
+        $this->hasMany('Games', [
+            'foreignKey' => 'team_season_id',
+        ]);
+        $this->hasMany('TeamSeasonRosters', [
+            'foreignKey' => 'team_season_id',
+        ]);
+        $this->hasMany('StatBasketSeasonOpponent', [
+            'foreignKey' => 'team_season_id',
+        ]);
+        $this->hasMany('StatBasketSeasonTeam', [
+            'foreignKey' => 'team_season_id',
         ]);
     }
 

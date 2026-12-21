@@ -84,6 +84,7 @@ use App\Service\BlogPostsAdminService;
 use App\Service\BlogPostService;
 use App\Service\CacheEngineService;
 use App\Service\DashboardAdminService;
+use App\Service\DataCompletenessAdminService;
 use App\Service\DeployAuditService;
 use App\Service\GameEavMetaService;
 use App\Service\GameEavUiService;
@@ -376,6 +377,12 @@ class Application extends BaseApplication implements
             ->addArgument(GamesTable::class)
             ->addArgument(ImagesTable::class)
             ->addArgument(CacheEngineService::class);
+        $container->add(DataCompletenessAdminService::class)
+            ->addArgument(TableLocator::class)
+            ->addArgument(SportConfigService::class)
+            ->addArgument(StatsService::class)
+            ->addArgument(AdminDataScopeService::class)
+            ->addArgument(RbacPermissionService::class);
         $container->add(StatsService::class);
         $container->add(StatsViewService::class)
             ->addArgument(StatsService::class);
@@ -436,7 +443,11 @@ class Application extends BaseApplication implements
         $container->add(TeamService::class);
         $container->add(TeamAdminService::class);
         $container->add(TeamSeasonService::class);
-        $container->add(TeamSeasonAdminService::class);
+        $container->add(TeamSeasonAdminService::class)
+            ->addArgument(TeamSportContextService::class)
+            ->addArgument(AdminDataScopeService::class)
+            ->addArgument(StatsService::class)
+            ->addArgument(SportConfigService::class);
         $container->add(TeamSeasonRosterAdminService::class);
         $container->add(SeasonViewService::class)
             ->addArgument(TeamSeasonService::class);
@@ -634,6 +645,7 @@ class Application extends BaseApplication implements
         $container->add(DashboardController::class)
             ->addArgument(ServerRequest::class)
             ->addArgument(DashboardAdminService::class)
+            ->addArgument(DataCompletenessAdminService::class)
             ->addArgument(BasketballOpponentNameNormalizationService::class)
             ->addArgument(ComponentRegistry::class);
         $container->add(AdminUsersController::class)
