@@ -474,6 +474,56 @@ TEXT;
     }
 
     /**
+     * Parse half shooting summaries and combine overtime stats when only aggregate OT data exists.
+     *
+     * @return void
+     */
+    public function testParsesLegacySplitShootingAndCombinesUnboxedOvertimePeriods(): void
+    {
+        $text = <<<'TEXT'
+Official Basketball Box Score -- Game Totals -- Final Statistics
+VISITORS: Murray State 7-0
+Totals.............. 31-62 10-21 18-25 15 26 41 21 90 15 18 7 8 250
+TOTAL FG% 1st Half: 15-25 60.0%   2nd Half: 10-24 41.7%   OT: 6-13 46.2%   Game: 50.0%  DEADB
+3-Pt. FG% 1st Half: 4-7 57.1%   2nd Half: 3-8 37.5%   OT: 3-6 50.0%   Game: 47.6%   REBS
+F Throw % 1st Half: 5-6 83.3%   2nd Half: 7-9 77.8%   OT: 6-10 60.0%   Game: 72.0%   2,1
+HOME TEAM: Southern Mississippi 4-2
+Totals.............. 25-67 7-22 24-27 16 20 36 21 81 6 15 2 9 250
+TOTAL FG% 1st Half: 8-25 32.0%   2nd Half: 13-29 44.8%   OT: 4-13 30.8%   Game: 37.3%  DEADB
+3-Pt. FG% 1st Half: 0-6 0.0%   2nd Half: 5-11 45.5%   OT: 2-5 40.0%   Game: 31.8%   REBS
+F Throw % 1st Half: 11-11 100 %   2nd Half: 11-14 78.6%   OT: 2-2 100 %   Game: 88.9%   2,1
+Score by Periods 1st 2nd OT OT2 Total
+Murray State.................. 39 30 3 18 - 90
+Southern Mississippi.......... 27 42 3 9 - 81
+Official Basketball Box Score -- 1st Half
+VISITORS: Murray State
+Totals.............. 15-25 4-7 5-6 7 14 21 10 39 6 9 4 4 100
+HOME TEAM: Southern Mississippi
+Totals.............. 8-25 0-6 11-11 6 15 21 12 27 2 9 1 5 100
+TEXT;
+
+        $result = (new OfficialBasketballBoxScoreParser())->parse($text);
+
+        $this->assertSame(15, $result['period_boxes']['1']['team']['FGM']);
+        $this->assertSame(10, $result['period_boxes']['2']['team']['FGM']);
+        $this->assertSame(24, $result['period_boxes']['2']['team']['FGA']);
+        $this->assertSame(3, $result['period_boxes']['2']['team']['TPM']);
+        $this->assertSame(8, $result['period_boxes']['2']['team']['TPA']);
+        $this->assertSame(7, $result['period_boxes']['2']['team']['FTM']);
+        $this->assertSame(9, $result['period_boxes']['2']['team']['FTA']);
+        $this->assertSame(13, $result['period_boxes']['2']['opponent']['FGM']);
+        $this->assertSame(5, $result['period_boxes']['2']['opponent']['TPM']);
+        $this->assertSame(11, $result['period_boxes']['2']['opponent']['FTM']);
+        $this->assertSame(6, $result['period_boxes']['OT']['team']['FGM']);
+        $this->assertSame(13, $result['period_boxes']['OT']['team']['FGA']);
+        $this->assertSame(21, $result['period_boxes']['OT']['team']['PTS']);
+        $this->assertSame(4, $result['period_boxes']['OT']['opponent']['FGM']);
+        $this->assertSame(12, $result['period_boxes']['OT']['opponent']['PTS']);
+        $this->assertArrayNotHasKey('OT2', $result['period_boxes']);
+        $this->assertSame(['team' => 18, 'opponent' => 9], $result['game_results']['period_scores']['OT2']);
+    }
+
+    /**
      * Parse Play Analysis team breakdowns when that section is at the end of a legacy box score.
      *
      * @return void

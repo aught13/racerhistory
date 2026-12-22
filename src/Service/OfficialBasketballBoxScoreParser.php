@@ -21,8 +21,8 @@ class OfficialBasketballBoxScoreParser
      * @return array{
      *     date: string|null,
      *     teams: list<array{label: string, score: int|null, players: list<array<string, mixed>>, totals: array<string, int|null>}>,
-     *     game_results: array{attendance: string|null, officials: list<string>, period_scores: array<string, array{team: int, opponent: int}>},
-     *     period_boxes: array<string, array{team: array<string, int|null>, opponent: array<string, int|null>}>
+     *     game_results: array{attendance: string|null, officials: list<string>, period_scores: array<int|string, array{team: int, opponent: int}>},
+     *     period_boxes: array<int|string, array{team: array<string, int|null>, opponent: array<string, int|null>}>
      * }
      */
     public function parse(string $text): array
@@ -79,7 +79,7 @@ class OfficialBasketballBoxScoreParser
      *
      * @param array{date:string|null,teams:list<array{label:string,score:int|null,players:list<array<string,mixed>>,totals:array<string,int|null>}>} $parsed Parsed teams
      * @param string $text Complete source text
-     * @return array{date:string|null,teams:list<array{label:string,score:int|null,players:list<array<string,mixed>>,totals:array<string,int|null>}>,game_results:array{attendance:string|null,officials:list<string>,period_scores:array<string,array{team:int,opponent:int}>},period_boxes:array<string,array{team:array<string,int|null>,opponent:array<string,int|null>}>} Parsed box score and game details
+     * @return array{date:string|null,teams:list<array{label:string,score:int|null,players:list<array<string,mixed>>,totals:array<string,int|null>}>,game_results:array{attendance:string|null,officials:list<string>,period_scores:array<int|string,array{team:int,opponent:int}>},period_boxes:array<int|string,array{team:array<string,int|null>,opponent:array<string,int|null>}>} Parsed box score and game details
      */
     private function addSupplementalData(array $parsed, string $text): array
     {
@@ -111,6 +111,55 @@ class OfficialBasketballBoxScoreParser
         foreach ($htmlPeriodDetails['period_boxes'] as $period => $sides) {
             foreach (['team', 'opponent'] as $side) {
                 $periodBoxes[$period][$side] = array_replace($periodBoxes[$period][$side] ?? [], $sides[$side] ?? []);
+            }
+        }
+
+        $legacyShootingPeriodBoxes = $this->parseLegacyPeriodShootingSummary($text);
+        $overtimePeriods = array_values(array_filter(
+            array_keys($periodScores),
+            static fn(int|string $period): bool => preg_match('/^OT\d*$/i', (string)$period) === 1,
+        ));
+        $hasCombinedOvertimeShooting = isset(
+            $legacyShootingPeriodBoxes['OT']['team'],
+            $legacyShootingPeriodBoxes['OT']['opponent'],
+        );
+        $hasDetailedOvertimeBox = false;
+        foreach ($overtimePeriods as $period) {
+            foreach (['team', 'opponent'] as $side) {
+                if (array_diff_key($periodBoxes[$period][$side] ?? [], ['PTS' => true]) !== []) {
+                    $hasDetailedOvertimeBox = true;
+                    break 2;
+                }
+            }
+        }
+        $collapseCombinedOvertime = $hasCombinedOvertimeShooting
+            && count($overtimePeriods) > 1
+            && !$hasDetailedOvertimeBox;
+        foreach ($legacyShootingPeriodBoxes as $period => $sides) {
+            if ((string)$period === 'OT' && count($overtimePeriods) > 1 && !$collapseCombinedOvertime) {
+                continue;
+            }
+            foreach (['team', 'opponent'] as $side) {
+                $periodBoxes[$period][$side] = array_replace(
+                    $periodBoxes[$period][$side] ?? [],
+                    $sides[$side] ?? [],
+                );
+            }
+        }
+        if ($collapseCombinedOvertime) {
+            $overtimeScores = ['team' => 0, 'opponent' => 0];
+            foreach ($overtimePeriods as $period) {
+                foreach (['team', 'opponent'] as $side) {
+                    $overtimeScores[$side] += $periodScores[$period][$side];
+                }
+            }
+            foreach ($overtimeScores as $side => $score) {
+                $periodBoxes['OT'][$side]['PTS'] = $score;
+            }
+            foreach ($overtimePeriods as $period) {
+                if ($period !== 'OT') {
+                    unset($periodBoxes[$period]);
+                }
             }
         }
 
@@ -190,7 +239,7 @@ class OfficialBasketballBoxScoreParser
      *
      * @param string $text Source text
      * @param list<array{label:string,score:int|null,players:list<array<string,mixed>>,totals:array<string,int|null>}> $teams Parsed teams
-     * @return array<string,array{team:int,opponent:int}> Scores keyed by period
+     * @return array<int|string,array{team:int,opponent:int}> Scores keyed by period
      */
     private function parsePeriodScores(string $text, array $teams): array
     {
@@ -343,7 +392,7 @@ class OfficialBasketballBoxScoreParser
      * @param string $text Source text
      * @param list<array{label:string,score:int|null,players:list<array<string,mixed>>,totals:array<string,int|null>}> $teams Parsed teams and final totals
      * @param list<string> $sourcePeriods Period identifiers from the score table
-     * @return array{period_boxes:array<string,array<string,array<string,int>>>,totals:array<int,array<string,int>>} Period details and final totals
+     * @return array{period_boxes:array<int|string,array<string,array<string,int>>>,totals:array<int,array<string,int>>} Period details and final totals
      */
     private function parseHtmlPeriodDetails(string $text, array $teams, array $sourcePeriods): array
     {
@@ -440,7 +489,7 @@ class OfficialBasketballBoxScoreParser
             return [];
         }
         $statFields = [
-            'ORB', 'RB', 'BS', 'STL', 'AST', 'TRN', 'PF', 'OTO', 'SND', 'BN', 'LC', 'PNT', 'FB', 'TIED',
+            'ORB', 'DRB', 'RB', 'BS', 'STL', 'AST', 'TRN', 'PF', 'OTO', 'SND', 'BN', 'LC', 'PNT', 'FB', 'TIED',
         ];
         $statField = in_array($field, $statFields, true)
             ? $field
@@ -479,7 +528,7 @@ class OfficialBasketballBoxScoreParser
      * Parse split-half shooting totals serialized from the modern HTML page.
      *
      * @param string $text Source text
-     * @return array<string,array{team:array<string,int|null>,opponent:array<string,int|null>}> Period stats
+     * @return array<int|string,array{team:array<string,int|null>,opponent:array<string,int|null>}> Period stats
      */
     private function parseHtmlPeriodBoxes(string $text): array
     {
@@ -510,7 +559,7 @@ class OfficialBasketballBoxScoreParser
      * Parse per-period team totals from traditional first/second-half box-score sections.
      *
      * @param string $text Source text
-     * @return array<string,array{team:array<string,int|null>,opponent:array<string,int|null>}> Period stats
+     * @return array<int|string,array{team:array<string,int|null>,opponent:array<string,int|null>}> Period stats
      */
     private function parsePeriodBoxSections(string $text): array
     {
@@ -553,6 +602,71 @@ class OfficialBasketballBoxScoreParser
                     $side = $sideIndex === 0 ? 'team' : 'opponent';
                     $periodBoxes[$period][$side] = $totals;
                 }
+            }
+        }
+
+        return $periodBoxes;
+    }
+
+    /**
+     * Parse split shooting totals from a traditional box-score summary.
+     *
+     * @param string $text Complete source text
+     * @return array<int|string,array<string,array<string,int>>> Stats keyed by period and source side
+     */
+    private function parseLegacyPeriodShootingSummary(string $text): array
+    {
+        foreach (['Official Basketball Box Score -- 1st Half', 'Newspaper Box Score'] as $marker) {
+            $markerPosition = strpos($text, $marker);
+            if ($markerPosition !== false) {
+                $text = substr($text, 0, $markerPosition);
+                break;
+            }
+        }
+
+        $fieldPatterns = [
+            '/^TOTAL FG%/i' => ['FGM', 'FGA'],
+            '/^3-Pt\.\s*FG%/i' => ['TPM', 'TPA'],
+            '/^F Throw %/i' => ['FTM', 'FTA'],
+        ];
+        $periodBoxes = [];
+        $side = null;
+        foreach (explode("\n", $text) as $line) {
+            $line = trim($line);
+            if (preg_match('/^VISITORS:/i', $line) === 1) {
+                $side = 'team';
+                continue;
+            }
+            if (preg_match('/^HOME TEAM:/i', $line) === 1) {
+                $side = 'opponent';
+                continue;
+            }
+            if ($side === null) {
+                continue;
+            }
+
+            $fields = null;
+            foreach ($fieldPatterns as $pattern => $mappedFields) {
+                if (preg_match($pattern, $line) === 1) {
+                    $fields = $mappedFields;
+                    break;
+                }
+            }
+            if ($fields === null) {
+                continue;
+            }
+
+            $pattern = '/((?:\d+(?:st|nd|rd|th)\s+Half)|OT\s*\d*)\s*:\s*(\d+)\s*-\s*(\d+)/i';
+            if (preg_match_all($pattern, $line, $matches, PREG_SET_ORDER) === 0) {
+                continue;
+            }
+            foreach ($matches as $match) {
+                $period = $this->periodCode($match[1]);
+                if ($period === null) {
+                    continue;
+                }
+                $periodBoxes[$period][$side][$fields[0]] = (int)$match[2];
+                $periodBoxes[$period][$side][$fields[1]] = (int)$match[3];
             }
         }
 
