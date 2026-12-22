@@ -273,8 +273,9 @@ class BasketballBoxScoreImportService
         }
 
         $text = "Game Information\n";
-        $periodHeaders = array_slice($scoreRows[0], 1);
-        $text .= 'PERIOD_SCORE_HEADERS|' . implode('|', $periodHeaders) . "\n";
+        $scorePeriodHeaders = array_slice($scoreRows[0], 1);
+        $hasQuarterPeriodHeaders = preg_match('/quarter/i', implode(' ', $scorePeriodHeaders)) === 1;
+        $text .= 'PERIOD_SCORE_HEADERS|' . implode('|', $scorePeriodHeaders) . "\n";
         foreach ([1, 3] as $teamIndex => $tableIndex) {
             $scoreRow = $scoreRows[$teamIndex + 1];
             $text .= 'PERIOD_SCORE|' . $scoreRow[0] . '|' . implode('|', array_slice($scoreRow, 1)) . "\n";
@@ -291,10 +292,19 @@ class BasketballBoxScoreImportService
                 continue;
             }
             foreach ($this->extractHtmlTableRows($tables->eq($summaryTableIndex)) as $summaryRow) {
-                if (!isset($summaryRow[0]) || preg_match('/^(?:\d+(?:st|nd|rd|th)|OT\b)/i', $summaryRow[0]) !== 1) {
+                $periodLabel = trim($summaryRow[0] ?? '');
+                if (
+                    $periodLabel === ''
+                    || preg_match('/^(?:\d+(?:st|nd|rd|th)|OT\b)/i', $periodLabel) !== 1
+                    || (
+                        $hasQuarterPeriodHeaders
+                        && preg_match('/\bquarter\b/i', $periodLabel) !== 1
+                        && preg_match('/^OT(?:\s*\d*)?$/i', $periodLabel) !== 1
+                    )
+                ) {
                     continue;
                 }
-                $text .= 'PERIOD_BOX|' . $teamIndex . '|' . $summaryRow[0] . '|'
+                $text .= 'PERIOD_BOX|' . $teamIndex . '|' . $periodLabel . '|'
                     . ($summaryRow[1] ?? '') . '|' . ($summaryRow[2] ?? '') . '|'
                     . ($summaryRow[3] ?? '') . "\n";
             }
@@ -384,6 +394,10 @@ class BasketballBoxScoreImportService
             }
             $text .= "\n" . $bodyText;
         }
+        $nuxtPeriodDetails = $this->serializeNuxtQuarterPeriodDetails($crawler, $scorePeriodHeaders);
+        if ($nuxtPeriodDetails !== '') {
+            $text .= "\n" . $nuxtPeriodDetails;
+        }
 
         return $text;
     }
@@ -410,6 +424,125 @@ class BasketballBoxScoreImportService
                 },
             ),
         );
+    }
+
+    /**
+     * Serialize quarter-level team totals embedded in a Sidearm Nuxt payload.
+     *
+     * @param \Symfony\Component\DomCrawler\Crawler $crawler Parsed page
+     * @param list<string> $scorePeriodHeaders Period headings from the scoreboard
+     * @return string Structured period details, or an empty string when unavailable
+     */
+    private function serializeNuxtQuarterPeriodDetails(Crawler $crawler, array $scorePeriodHeaders): string
+    {
+        if (preg_match('/quarter/i', implode(' ', $scorePeriodHeaders)) !== 1) {
+            return '';
+        }
+
+        $nuxtData = $crawler->filterXPath('//script[@id="__NUXT_DATA__"]');
+        if ($nuxtData->count() === 0) {
+            return '';
+        }
+        $payload = json_decode($nuxtData->first()->text(), true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($payload)) {
+            return '';
+        }
+
+        $scorePeriodCodes = [];
+        foreach ($scorePeriodHeaders as $header) {
+            if (preg_match('/^(\d+)(?:st|nd|rd|th)\b/i', trim($header), $matches) === 1) {
+                $scorePeriodCodes[] = (string)(int)$matches[1];
+            } elseif (preg_match('/^\d+$/', trim($header)) === 1) {
+                $scorePeriodCodes[] = (string)(int)$header;
+            }
+        }
+        $scorePeriodCodes = array_values(array_unique($scorePeriodCodes));
+        if ($scorePeriodCodes === []) {
+            return '';
+        }
+
+        $gameData = null;
+        foreach ($payload as $node) {
+            if (is_array($node) && isset($node['periodsWithPlays']) && is_int($node['periodsWithPlays'])) {
+                $gameData = $node;
+                break;
+            }
+        }
+        if ($gameData === null) {
+            return '';
+        }
+        $periodReferences = $payload[$gameData['periodsWithPlays']] ?? null;
+        if (!is_array($periodReferences)) {
+            return '';
+        }
+
+        $fieldMap = [
+            'offensiveRebounds' => 'ORB',
+            'defensiveRebounds' => 'DRB',
+            'totalRebounds' => 'RB',
+            'personalFouls' => 'PF',
+            'assists' => 'AST',
+            'turnovers' => 'TRN',
+            'steals' => 'STL',
+            'blockedShots' => 'BS',
+        ];
+        $periodStats = [];
+        foreach ($periodReferences as $periodReference) {
+            if (!is_int($periodReference)) {
+                continue;
+            }
+            $periodData = $payload[$periodReference] ?? null;
+            if (!is_array($periodData) || !is_int($periodData['number'] ?? null)) {
+                continue;
+            }
+            $periodNumber = $payload[$periodData['number']] ?? null;
+            if (!is_string($periodNumber) && !is_int($periodNumber)) {
+                continue;
+            }
+            $periodCode = (string)$periodNumber;
+            if (!in_array($periodCode, $scorePeriodCodes, true)) {
+                continue;
+            }
+
+            foreach (['visitingSummary' => 0, 'homeSummary' => 1] as $summaryKey => $sideIndex) {
+                $summaryReference = $periodData[$summaryKey] ?? null;
+                if (!is_int($summaryReference)) {
+                    continue;
+                }
+                $summary = $payload[$summaryReference] ?? null;
+                if (!is_array($summary)) {
+                    continue;
+                }
+                foreach ($fieldMap as $sourceField => $field) {
+                    $valueReference = $summary[$sourceField] ?? null;
+                    $value = is_int($valueReference)
+                        ? ($payload[$valueReference] ?? null)
+                        : $valueReference;
+                    if (is_int($value)) {
+                        $periodStats[$sideIndex][$field][$periodCode] = $value;
+                    } elseif (is_string($value) && ctype_digit($value)) {
+                        $periodStats[$sideIndex][$field][$periodCode] = (int)$value;
+                    }
+                }
+            }
+        }
+
+        $text = '';
+        foreach ($periodStats as $sideIndex => $fields) {
+            foreach ($fields as $field => $values) {
+                $periodValues = [];
+                foreach ($scorePeriodCodes as $periodCode) {
+                    if (array_key_exists($periodCode, $values)) {
+                        $periodValues[] = $periodCode . '=' . $values[$periodCode];
+                    }
+                }
+                if ($periodValues !== []) {
+                    $text .= 'PERIOD_DETAIL|' . $sideIndex . '|' . $field . '|' . implode('|', $periodValues) . "\n";
+                }
+            }
+        }
+
+        return $text;
     }
 
     /**

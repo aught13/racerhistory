@@ -489,7 +489,7 @@ class OfficialBasketballBoxScoreParser
             return [];
         }
         $statFields = [
-            'ORB', 'RB', 'BS', 'STL', 'AST', 'TRN', 'PF', 'OTO', 'SND', 'BN', 'LC', 'PNT', 'FB', 'TIED',
+            'ORB', 'DRB', 'RB', 'BS', 'STL', 'AST', 'TRN', 'PF', 'OTO', 'SND', 'BN', 'LC', 'PNT', 'FB', 'TIED',
         ];
         $statField = in_array($field, $statFields, true)
             ? $field

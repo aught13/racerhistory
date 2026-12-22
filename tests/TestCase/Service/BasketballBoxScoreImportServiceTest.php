@@ -8,6 +8,7 @@ use App\Model\Table\GamesTable;
 use App\Service\BasketballBoxScoreImportService;
 use App\Service\BasketballStatsAdminService;
 use App\Service\GameService;
+use App\Service\OfficialBasketballBoxScoreParser;
 use Cake\ORM\Locator\LocatorInterface;
 use InvalidArgumentException;
 use Laminas\Diactoros\UploadedFile;
@@ -472,6 +473,135 @@ HTML;
         self::assertStringContainsString('PERIOD_DETAIL|1|RB|1=12|2=16', $text);
         self::assertStringContainsString('FINAL_DETAIL|1|RB|44', $text);
         self::assertStringContainsString('Attendance: 1234', $text);
+    }
+
+    /**
+     * Ignore half summaries when the score table identifies quarter periods.
+     *
+     * @return void
+     */
+    public function testQuarterPeriodBoxesDoNotIncludeHalfSummaryTotals(): void
+    {
+        $html = <<<'HTML'
+<html><body>
+<table>
+<tr><th>Team</th><th>1st quarter1</th><th>2nd quarter2</th><th>3rd quarter3</th><th>4th quarter4</th><th>Total</th></tr>
+<tr><td>Team A</td><td>23</td><td>18</td><td>25</td><td>20</td><td>86</td></tr>
+<tr><td>Team B</td><td>12</td><td>21</td><td>15</td><td>33</td><td>81</td></tr>
+</table>
+<table><tr><th>#</th><th>Player</th></tr></table>
+<table>
+<tr><th>Team Summary</th><th>FG</th><th>3PT</th><th>FT</th></tr>
+<tr><td>1st Quarter</td><td>10-20</td><td>1-3</td><td>2-3</td></tr>
+<tr><td>2nd Quarter</td><td>8-22</td><td>2-5</td><td>0-0</td></tr>
+<tr><td>3rd Quarter</td><td>9-17</td><td>3-5</td><td>4-4</td></tr>
+<tr><td>4th Quarter</td><td>7-16</td><td>2-4</td><td>4-6</td></tr>
+<tr><td>1st Half</td><td>18-42</td><td>3-8</td><td>2-3</td></tr>
+<tr><td>2nd Half</td><td>16-33</td><td>5-9</td><td>8-10</td></tr>
+</table>
+<table><tr><th>#</th><th>Player</th></tr></table>
+<table>
+<tr><th>Team Summary</th><th>FG</th><th>3PT</th><th>FT</th></tr>
+<tr><td>1st Quarter</td><td>6-22</td><td>0-3</td><td>0-0</td></tr>
+<tr><td>2nd Quarter</td><td>8-18</td><td>2-4</td><td>3-4</td></tr>
+<tr><td>3rd Quarter</td><td>6-16</td><td>1-2</td><td>2-2</td></tr>
+<tr><td>4th Quarter</td><td>12-22</td><td>5-10</td><td>4-5</td></tr>
+<tr><td>1st Half</td><td>14-40</td><td>2-7</td><td>3-4</td></tr>
+<tr><td>2nd Half</td><td>18-38</td><td>6-12</td><td>6-7</td></tr>
+</table>
+<table><tr><th>-</th><th>1</th><th>2</th><th>3</th><th>4</th><th>T</th></tr></table>
+</body></html>
+HTML;
+        $payload = [];
+        $appendPayloadValue = static function (mixed $value) use (&$payload): int {
+            $payload[] = $value;
+
+            return array_key_last($payload);
+        };
+        $appendSummary = static function (array $stats) use ($appendPayloadValue): int {
+            $summary = [];
+            foreach ($stats as $field => $value) {
+                $summary[$field] = $appendPayloadValue((string)$value);
+            }
+
+            return $appendPayloadValue($summary);
+        };
+        $periodReferences = [];
+        foreach (
+            [
+                [
+                    'number' => '3',
+                    'visitingSummary' => [
+                        'offensiveRebounds' => 4, 'defensiveRebounds' => 8, 'totalRebounds' => 12,
+                        'personalFouls' => 3, 'assists' => 3, 'turnovers' => 3, 'steals' => 2,
+                        'blockedShots' => 1,
+                    ],
+                    'homeSummary' => [
+                        'offensiveRebounds' => 2, 'defensiveRebounds' => 4, 'totalRebounds' => 6,
+                        'personalFouls' => 3, 'assists' => 5, 'turnovers' => 3, 'steals' => 1,
+                        'blockedShots' => 1,
+                    ],
+                ],
+                [
+                    'number' => '4',
+                    'visitingSummary' => [
+                        'offensiveRebounds' => 4, 'defensiveRebounds' => 6, 'totalRebounds' => 10,
+                        'personalFouls' => 6, 'assists' => 5, 'turnovers' => 6, 'steals' => 1,
+                        'blockedShots' => 1,
+                    ],
+                    'homeSummary' => [
+                        'offensiveRebounds' => 4, 'defensiveRebounds' => 6, 'totalRebounds' => 10,
+                        'personalFouls' => 7, 'assists' => 6, 'turnovers' => 1, 'steals' => 2,
+                        'blockedShots' => 2,
+                    ],
+                ],
+            ] as $period
+        ) {
+            $periodReferences[] = $appendPayloadValue([
+                'number' => $appendPayloadValue($period['number']),
+                'visitingSummary' => $appendSummary($period['visitingSummary']),
+                'homeSummary' => $appendSummary($period['homeSummary']),
+            ]);
+        }
+        $periodsWithPlaysReference = $appendPayloadValue($periodReferences);
+        $appendPayloadValue(['periodsWithPlays' => $periodsWithPlaysReference]);
+        $html = str_replace(
+            '</body>',
+            '<script id="__NUXT_DATA__" type="application/json">'
+                . json_encode($payload, JSON_THROW_ON_ERROR)
+                . '</script></body>',
+            $html,
+        );
+
+        $text = $this->serializeHtmlBoxScoreTables($html);
+        $parser = new OfficialBasketballBoxScoreParser();
+        $parseHtmlPeriodBoxes = (new ReflectionClass($parser))->getMethod('parseHtmlPeriodBoxes');
+        $periodBoxes = $parseHtmlPeriodBoxes->invoke($parser, $text);
+        $parseHtmlPeriodDetails = (new ReflectionClass($parser))->getMethod('parseHtmlPeriodDetails');
+        $periodDetails = $parseHtmlPeriodDetails->invoke($parser, $text, [
+            ['label' => 'Team A', 'score' => 86, 'players' => [], 'totals' => []],
+            ['label' => 'Team B', 'score' => 81, 'players' => [], 'totals' => []],
+        ], ['1', '2', '3', '4']);
+
+        self::assertStringContainsString('PERIOD_SCORE|Team A|23|18|25|20|86', $text);
+        self::assertStringNotContainsString('PERIOD_BOX|0|1st Half|', $text);
+        self::assertStringNotContainsString('PERIOD_BOX|1|2nd Half|', $text);
+        self::assertStringContainsString('PERIOD_DETAIL|0|ORB|3=4|4=4', $text);
+        self::assertStringContainsString('PERIOD_DETAIL|0|DRB|3=8|4=6', $text);
+        self::assertStringContainsString('PERIOD_DETAIL|0|RB|3=12|4=10', $text);
+        self::assertStringContainsString('PERIOD_DETAIL|0|PF|3=3|4=6', $text);
+        self::assertStringContainsString('PERIOD_DETAIL|0|AST|3=3|4=5', $text);
+        self::assertStringContainsString('PERIOD_DETAIL|0|TRN|3=3|4=6', $text);
+        self::assertStringContainsString('PERIOD_DETAIL|0|STL|3=2|4=1', $text);
+        self::assertStringContainsString('PERIOD_DETAIL|0|BS|3=1|4=1', $text);
+        self::assertSame(10, $periodBoxes['1']['team']['FGM']);
+        self::assertSame(8, $periodBoxes['2']['team']['FGM']);
+        self::assertSame(6, $periodBoxes['1']['opponent']['FGM']);
+        self::assertSame(8, $periodBoxes['2']['opponent']['FGM']);
+        self::assertSame(8, $periodDetails['period_boxes']['3']['team']['DRB']);
+        self::assertSame(6, $periodDetails['period_boxes']['4']['team']['DRB']);
+        self::assertSame(2, $periodDetails['period_boxes']['3']['opponent']['ORB']);
+        self::assertSame(4, $periodDetails['period_boxes']['4']['opponent']['ORB']);
     }
 
     /**
