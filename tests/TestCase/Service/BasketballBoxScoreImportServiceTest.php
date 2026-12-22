@@ -8,6 +8,7 @@ use App\Model\Table\GamesTable;
 use App\Service\BasketballBoxScoreImportService;
 use App\Service\BasketballStatsAdminService;
 use App\Service\GameService;
+use App\Service\OfficialBasketballBoxScoreParser;
 use Cake\ORM\Locator\LocatorInterface;
 use InvalidArgumentException;
 use Laminas\Diactoros\UploadedFile;
@@ -208,6 +209,191 @@ class BasketballBoxScoreImportServiceTest extends TestCase
     }
 
     /**
+     * Derive a missing half box from the final and first-half boxes in a legacy import.
+     *
+     * @return void
+     */
+    public function testPreviewDerivesMissingSecondHalfBoxForTwoPeriodLegacyGame(): void
+    {
+        $text = <<<'TEXT'
+Official Basketball Box Score -- Game Totals -- Final Statistics
+VISITORS: Gardner-Webb 0-3
+Totals.............. 24-74 8-26 20-26 20 23 43 16 76 16 18 3 7 200
+TOTAL FG% 1st Half: 9-32 28.1%   2nd Half: 15-42 35.7%   Game: 31.1%  DEADB
+3-Pt. FG% 1st Half: 5-13 38.5%   2nd Half: 3-13 23.1%   Game: 30.8%   REBS
+F Throw % 1st Half: 9-11 81.8%   2nd Half: 11-15 73.3%   Game: 77.8%   2,1
+HOME TEAM: Murray State 1-0
+Totals.............. 41-77 8-21 13-21 19 35 54 19 103 26 14 10 12 200
+TOTAL FG% 1st Half: 20-35 57.1%   2nd Half: 21-42 50.0%   Game: 53.2%  DEADB
+3-Pt. FG% 1st Half: 6-15 40.0%   2nd Half: 2-6 33.3%   Game: 38.1%   REBS
+F Throw % 1st Half: 5-8 62.5%   2nd Half: 8-13 61.5%   Game: 61.9%   2,1
+Officials: Tim Gattis, Lee Cassell, John
+Hampton
+Attendance: 1,957
+Score by Periods 1st 2nd Total
+Gardner-Webb.................. 32 44 - 76
+Murray State.................. 51 52 - 103
+Official Basketball Box Score -- 1st Half
+VISITORS: Gardner-Webb
+Totals.............. 9-32 5-13 9-11 6 12 18 8 32 9 11 1 5 100
+HOME TEAM: Murray State
+Totals.............. 20-35 6-15 5-8 6 19 25 8 51 14 11 6 8 100
+TEXT;
+        $game = new Game(['periods' => 2]);
+        $service = new class ($game) extends BasketballBoxScoreImportService {
+            /**
+             * @param \App\Model\Entity\Game $game Game used by the preview.
+             */
+            public function __construct(private Game $game)
+            {
+                parent::__construct();
+            }
+
+            /**
+             * @param int $gameId Game ID.
+             * @return array<string, mixed>
+             */
+            public function getAdminImportData(int $gameId): array
+            {
+                return ['game' => $this->game, 'roster' => [], 'existingRosterIds' => []];
+            }
+        };
+
+        $preview = $service->preview(1, $text, 0);
+
+        self::assertSame(9, $preview['periodBoxes']['team_1']['FGM']);
+        self::assertSame(15, $preview['periodBoxes']['team_2']['FGM']);
+        self::assertSame(42, $preview['periodBoxes']['team_2']['FGA']);
+        self::assertSame(44, $preview['periodBoxes']['team_2']['PTS']);
+        self::assertSame(11, $preview['periodBoxes']['team_2']['DRB']);
+        self::assertSame(21, $preview['periodBoxes']['opponent_2']['FGM']);
+        self::assertSame(52, $preview['periodBoxes']['opponent_2']['PTS']);
+        self::assertSame(16, $preview['periodBoxes']['opponent_2']['DRB']);
+    }
+
+    /**
+     * Do not infer a half when the game has four periods, overtime, or both boxes.
+     *
+     * @return void
+     */
+    public function testPreviewOnlyDerivesOneMissingHalfForTwoPeriodNonOvertimeGames(): void
+    {
+        $parsed = [
+            'date' => null,
+            'teams' => [
+                [
+                    'label' => 'Team',
+                    'score' => 30,
+                    'players' => [],
+                    'totals' => [
+                        'FGM' => 12, 'FGA' => 30, 'TPM' => 5, 'TPA' => 10,
+                        'FTM' => 1, 'FTA' => 2, 'PTS' => 30,
+                    ],
+                ],
+                [
+                    'label' => 'Opponent',
+                    'score' => 32,
+                    'players' => [],
+                    'totals' => [
+                        'FGM' => 14, 'FGA' => 30, 'TPM' => 3, 'TPA' => 8,
+                        'FTM' => 1, 'FTA' => 2, 'PTS' => 32,
+                    ],
+                ],
+            ],
+            'game_results' => [
+                'attendance' => null,
+                'officials' => [],
+                'period_scores' => [
+                    '1' => ['team' => 10, 'opponent' => 11],
+                    '2' => ['team' => 20, 'opponent' => 21],
+                ],
+            ],
+            'period_boxes' => [
+                '1' => [
+                    'team' => [
+                        'PTS' => 10, 'FGM' => 4, 'FGA' => 12, 'TPM' => 2, 'TPA' => 5,
+                        'FTM' => 0, 'FTA' => 0,
+                    ],
+                    'opponent' => [
+                        'PTS' => 11, 'FGM' => 5, 'FGA' => 12, 'TPM' => 1, 'TPA' => 3,
+                        'FTM' => 0, 'FTA' => 0,
+                    ],
+                ],
+                '2' => [
+                    'team' => ['PTS' => 20],
+                    'opponent' => ['PTS' => 21],
+                ],
+            ],
+        ];
+        $buildPreview = (new ReflectionClass(BasketballBoxScoreImportService::class))
+            ->getMethod('buildPreview');
+        $makeService = static function (int $periods): BasketballBoxScoreImportService {
+            return new class (new Game(['periods' => $periods])) extends BasketballBoxScoreImportService {
+                /**
+                 * @param \App\Model\Entity\Game $game Game used by the preview.
+                 */
+                public function __construct(private Game $game)
+                {
+                    parent::__construct();
+                }
+
+                /**
+                 * @param int $gameId Game ID.
+                 * @return array<string, mixed>
+                 */
+                public function getAdminImportData(int $gameId): array
+                {
+                    return ['game' => $this->game, 'roster' => [], 'existingRosterIds' => []];
+                }
+            };
+        };
+
+        $fourPeriodPreview = $buildPreview->invoke($makeService(4), 1, $parsed, '', 0);
+        self::assertArrayNotHasKey('FGM', $fourPeriodPreview['periodBoxes']['team_2']);
+
+        $withOvertime = $parsed;
+        $withOvertime['teams'][0]['score'] = 39;
+        $withOvertime['teams'][0]['totals']['PTS'] = 39;
+        $withOvertime['teams'][1]['score'] = 41;
+        $withOvertime['teams'][1]['totals']['PTS'] = 41;
+        $withOvertime['game_results']['period_scores']['OT'] = ['team' => 5, 'opponent' => 5];
+        $withOvertime['game_results']['period_scores']['OT2'] = ['team' => 4, 'opponent' => 4];
+        $withOvertime['period_boxes']['OT'] = [
+            'team' => ['PTS' => 5],
+            'opponent' => ['PTS' => 5],
+        ];
+        $withOvertime['period_boxes']['OT2'] = [
+            'team' => ['PTS' => 4],
+            'opponent' => ['PTS' => 4],
+        ];
+        $overtimePreview = $buildPreview->invoke($makeService(2), 1, $withOvertime, '', 0);
+        self::assertArrayNotHasKey('FGM', $overtimePreview['periodBoxes']['team_2']);
+        self::assertSame(5, $overtimePreview['periodBoxes']['team_OT']['PTS']);
+        self::assertSame(4, $overtimePreview['periodBoxes']['team_OT2']['PTS']);
+        self::assertSame('5', $overtimePreview['gameResults']['overtime_1_team']);
+        self::assertSame('4', $overtimePreview['gameResults']['overtime_2_team']);
+
+        $bothHalves = $parsed;
+        $bothHalves['period_boxes']['2'] = [
+            'team' => ['PTS' => 20, 'FGM' => 11],
+            'opponent' => ['PTS' => 21, 'FGM' => 12],
+        ];
+        $completePreview = $buildPreview->invoke($makeService(2), 1, $bothHalves, '', 0);
+        self::assertSame(11, $completePreview['periodBoxes']['team_2']['FGM']);
+
+        $inconsistentScores = $parsed;
+        $inconsistentScores['game_results']['period_scores']['2']['team'] = 19;
+        $inconsistentScores['period_boxes']['2']['team']['PTS'] = 19;
+        $scoreMismatchPreview = $buildPreview->invoke($makeService(2), 1, $inconsistentScores, '', 0);
+        self::assertArrayNotHasKey('FGM', $scoreMismatchPreview['periodBoxes']['team_2']);
+
+        $inconsistentTotals = $parsed;
+        $inconsistentTotals['teams'][0]['totals']['FGM'] = 3;
+        $negativeDifferencePreview = $buildPreview->invoke($makeService(2), 1, $inconsistentTotals, '', 0);
+        self::assertArrayNotHasKey('FGM', $negativeDifferencePreview['periodBoxes']['team_2']);
+    }
+
+    /**
      * Reject a source team selection outside the two detected teams.
      *
      * @return void
@@ -287,6 +473,135 @@ HTML;
         self::assertStringContainsString('PERIOD_DETAIL|1|RB|1=12|2=16', $text);
         self::assertStringContainsString('FINAL_DETAIL|1|RB|44', $text);
         self::assertStringContainsString('Attendance: 1234', $text);
+    }
+
+    /**
+     * Ignore half summaries when the score table identifies quarter periods.
+     *
+     * @return void
+     */
+    public function testQuarterPeriodBoxesDoNotIncludeHalfSummaryTotals(): void
+    {
+        $html = <<<'HTML'
+<html><body>
+<table>
+<tr><th>Team</th><th>1st quarter1</th><th>2nd quarter2</th><th>3rd quarter3</th><th>4th quarter4</th><th>Total</th></tr>
+<tr><td>Team A</td><td>23</td><td>18</td><td>25</td><td>20</td><td>86</td></tr>
+<tr><td>Team B</td><td>12</td><td>21</td><td>15</td><td>33</td><td>81</td></tr>
+</table>
+<table><tr><th>#</th><th>Player</th></tr></table>
+<table>
+<tr><th>Team Summary</th><th>FG</th><th>3PT</th><th>FT</th></tr>
+<tr><td>1st Quarter</td><td>10-20</td><td>1-3</td><td>2-3</td></tr>
+<tr><td>2nd Quarter</td><td>8-22</td><td>2-5</td><td>0-0</td></tr>
+<tr><td>3rd Quarter</td><td>9-17</td><td>3-5</td><td>4-4</td></tr>
+<tr><td>4th Quarter</td><td>7-16</td><td>2-4</td><td>4-6</td></tr>
+<tr><td>1st Half</td><td>18-42</td><td>3-8</td><td>2-3</td></tr>
+<tr><td>2nd Half</td><td>16-33</td><td>5-9</td><td>8-10</td></tr>
+</table>
+<table><tr><th>#</th><th>Player</th></tr></table>
+<table>
+<tr><th>Team Summary</th><th>FG</th><th>3PT</th><th>FT</th></tr>
+<tr><td>1st Quarter</td><td>6-22</td><td>0-3</td><td>0-0</td></tr>
+<tr><td>2nd Quarter</td><td>8-18</td><td>2-4</td><td>3-4</td></tr>
+<tr><td>3rd Quarter</td><td>6-16</td><td>1-2</td><td>2-2</td></tr>
+<tr><td>4th Quarter</td><td>12-22</td><td>5-10</td><td>4-5</td></tr>
+<tr><td>1st Half</td><td>14-40</td><td>2-7</td><td>3-4</td></tr>
+<tr><td>2nd Half</td><td>18-38</td><td>6-12</td><td>6-7</td></tr>
+</table>
+<table><tr><th>-</th><th>1</th><th>2</th><th>3</th><th>4</th><th>T</th></tr></table>
+</body></html>
+HTML;
+        $payload = [];
+        $appendPayloadValue = static function (mixed $value) use (&$payload): int {
+            $payload[] = $value;
+
+            return array_key_last($payload);
+        };
+        $appendSummary = static function (array $stats) use ($appendPayloadValue): int {
+            $summary = [];
+            foreach ($stats as $field => $value) {
+                $summary[$field] = $appendPayloadValue((string)$value);
+            }
+
+            return $appendPayloadValue($summary);
+        };
+        $periodReferences = [];
+        foreach (
+            [
+                [
+                    'number' => '3',
+                    'visitingSummary' => [
+                        'offensiveRebounds' => 4, 'defensiveRebounds' => 8, 'totalRebounds' => 12,
+                        'personalFouls' => 3, 'assists' => 3, 'turnovers' => 3, 'steals' => 2,
+                        'blockedShots' => 1,
+                    ],
+                    'homeSummary' => [
+                        'offensiveRebounds' => 2, 'defensiveRebounds' => 4, 'totalRebounds' => 6,
+                        'personalFouls' => 3, 'assists' => 5, 'turnovers' => 3, 'steals' => 1,
+                        'blockedShots' => 1,
+                    ],
+                ],
+                [
+                    'number' => '4',
+                    'visitingSummary' => [
+                        'offensiveRebounds' => 4, 'defensiveRebounds' => 6, 'totalRebounds' => 10,
+                        'personalFouls' => 6, 'assists' => 5, 'turnovers' => 6, 'steals' => 1,
+                        'blockedShots' => 1,
+                    ],
+                    'homeSummary' => [
+                        'offensiveRebounds' => 4, 'defensiveRebounds' => 6, 'totalRebounds' => 10,
+                        'personalFouls' => 7, 'assists' => 6, 'turnovers' => 1, 'steals' => 2,
+                        'blockedShots' => 2,
+                    ],
+                ],
+            ] as $period
+        ) {
+            $periodReferences[] = $appendPayloadValue([
+                'number' => $appendPayloadValue($period['number']),
+                'visitingSummary' => $appendSummary($period['visitingSummary']),
+                'homeSummary' => $appendSummary($period['homeSummary']),
+            ]);
+        }
+        $periodsWithPlaysReference = $appendPayloadValue($periodReferences);
+        $appendPayloadValue(['periodsWithPlays' => $periodsWithPlaysReference]);
+        $html = str_replace(
+            '</body>',
+            '<script id="__NUXT_DATA__" type="application/json">'
+                . json_encode($payload, JSON_THROW_ON_ERROR)
+                . '</script></body>',
+            $html,
+        );
+
+        $text = $this->serializeHtmlBoxScoreTables($html);
+        $parser = new OfficialBasketballBoxScoreParser();
+        $parseHtmlPeriodBoxes = (new ReflectionClass($parser))->getMethod('parseHtmlPeriodBoxes');
+        $periodBoxes = $parseHtmlPeriodBoxes->invoke($parser, $text);
+        $parseHtmlPeriodDetails = (new ReflectionClass($parser))->getMethod('parseHtmlPeriodDetails');
+        $periodDetails = $parseHtmlPeriodDetails->invoke($parser, $text, [
+            ['label' => 'Team A', 'score' => 86, 'players' => [], 'totals' => []],
+            ['label' => 'Team B', 'score' => 81, 'players' => [], 'totals' => []],
+        ], ['1', '2', '3', '4']);
+
+        self::assertStringContainsString('PERIOD_SCORE|Team A|23|18|25|20|86', $text);
+        self::assertStringNotContainsString('PERIOD_BOX|0|1st Half|', $text);
+        self::assertStringNotContainsString('PERIOD_BOX|1|2nd Half|', $text);
+        self::assertStringContainsString('PERIOD_DETAIL|0|ORB|3=4|4=4', $text);
+        self::assertStringContainsString('PERIOD_DETAIL|0|DRB|3=8|4=6', $text);
+        self::assertStringContainsString('PERIOD_DETAIL|0|RB|3=12|4=10', $text);
+        self::assertStringContainsString('PERIOD_DETAIL|0|PF|3=3|4=6', $text);
+        self::assertStringContainsString('PERIOD_DETAIL|0|AST|3=3|4=5', $text);
+        self::assertStringContainsString('PERIOD_DETAIL|0|TRN|3=3|4=6', $text);
+        self::assertStringContainsString('PERIOD_DETAIL|0|STL|3=2|4=1', $text);
+        self::assertStringContainsString('PERIOD_DETAIL|0|BS|3=1|4=1', $text);
+        self::assertSame(10, $periodBoxes['1']['team']['FGM']);
+        self::assertSame(8, $periodBoxes['2']['team']['FGM']);
+        self::assertSame(6, $periodBoxes['1']['opponent']['FGM']);
+        self::assertSame(8, $periodBoxes['2']['opponent']['FGM']);
+        self::assertSame(8, $periodDetails['period_boxes']['3']['team']['DRB']);
+        self::assertSame(6, $periodDetails['period_boxes']['4']['team']['DRB']);
+        self::assertSame(2, $periodDetails['period_boxes']['3']['opponent']['ORB']);
+        self::assertSame(4, $periodDetails['period_boxes']['4']['opponent']['ORB']);
     }
 
     /**
