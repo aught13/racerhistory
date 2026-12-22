@@ -441,7 +441,7 @@ class BasketballBoxScoreImportService
      * Add roster mapping and application context to parsed box-score data.
      *
      * @param int $gameId Game ID
-     * @param array{date:string|null,teams:list<array{label:string,score:int|null,players:list<array<string,mixed>>,totals:array<string,int|null>}>,game_results?:array{attendance:string|null,officials:array<int|string,string>,period_scores:array<string,array<string,int>>},period_boxes?:array<string,array<string,array<string,int|null>>>} $parsed Parsed box score
+     * @param array{date:string|null,teams:list<array{label:string,score:int|null,players:list<array<string,mixed>>,totals:array<string,int|null>}>,game_results?:array{attendance:string|null,officials:array<int|string,string>,period_scores:array<int|string,array<string,int>>},period_boxes?:array<int|string,array{team:array<string,int|null>,opponent:array<string,int|null>}>} $parsed Parsed box score
      * @param string $rawText Source PDF text, when available
      * @param int|null $sourceTeamIndex Selected source team for the game's team
      * @param bool $showTeamMapping Whether the preview needs a user-selectable team mapping
@@ -524,7 +524,13 @@ class BasketballBoxScoreImportService
         }
 
         $periodBoxes = [];
-        foreach ($parsed['period_boxes'] ?? [] as $period => $sides) {
+        $sourcePeriodBoxes = $this->deriveMissingTwoPeriodBox(
+            $parsed['period_boxes'] ?? [],
+            $parsed['teams'],
+            $sourceGameResults['period_scores'],
+            $regularPeriodCount,
+        );
+        foreach ($sourcePeriodBoxes as $period => $sides) {
             $periodCode = $this->mapSourcePeriod((string)$period, $regularPeriodCount);
             $sourceTeamSide = $teamIndex === 0 ? 'team' : 'opponent';
             $sourceOpponentSide = $teamIndex === 0 ? 'opponent' : 'team';
@@ -1083,6 +1089,136 @@ class BasketballBoxScoreImportService
         $overtimeNumber = $periodNumber - $regularPeriodCount;
 
         return $overtimeNumber > 1 ? 'OT' . $overtimeNumber : 'OT';
+    }
+
+    /**
+     * Derive one absent half when a two-period game's final and other half boxes are available.
+     *
+     * @param array<int|string,array{team:array<string,int|null>,opponent:array<string,int|null>}> $periodBoxes Parsed period boxes
+     * @param list<array{label:string,score:int|null,players:list<array<string,mixed>>,totals:array<string,int|null>}> $teams Parsed teams in source order
+     * @param array<int|string,array{team:int,opponent:int}> $periodScores Parsed scores in source order
+     * @param int $regularPeriodCount Number of regulation periods
+     * @return array<int|string,array{team:array<string,int|null>,opponent:array<string,int|null>}> Period boxes with the derived half when safe
+     */
+    private function deriveMissingTwoPeriodBox(
+        array $periodBoxes,
+        array $teams,
+        array $periodScores,
+        int $regularPeriodCount,
+    ): array {
+        if (
+            $regularPeriodCount !== 2
+            || count($periodScores) !== 2
+            || !isset($periodScores['1'], $periodScores['2'])
+        ) {
+            return $periodBoxes;
+        }
+
+        foreach (['team' => 0, 'opponent' => 1] as $side => $teamIndex) {
+            $firstPeriodScore = $periodScores['1'][$side] ?? null;
+            $secondPeriodScore = $periodScores['2'][$side] ?? null;
+            $finalScore = $teams[$teamIndex]['score'] ?? null;
+            if (
+                !is_int($firstPeriodScore)
+                || !is_int($secondPeriodScore)
+                || !is_int($finalScore)
+                || $firstPeriodScore + $secondPeriodScore !== $finalScore
+            ) {
+                return $periodBoxes;
+            }
+        }
+
+        $shootingFields = array_fill_keys(['PTS', 'FGM', 'FGA', 'TPM', 'TPA', 'FTM', 'FTA'], true);
+        $detailedPeriods = [];
+        foreach (['1', '2'] as $period) {
+            $teamStats = $periodBoxes[$period]['team'] ?? [];
+            $opponentStats = $periodBoxes[$period]['opponent'] ?? [];
+            if (
+                array_diff_key($teamStats, $shootingFields) !== []
+                && array_diff_key($opponentStats, $shootingFields) !== []
+            ) {
+                $detailedPeriods[] = $period;
+            }
+        }
+        if (count($detailedPeriods) !== 1) {
+            return $periodBoxes;
+        }
+
+        $existingPeriod = $detailedPeriods[0];
+        $missingPeriod = $existingPeriod === '1' ? '2' : '1';
+        $missingTeamStats = $periodBoxes[$missingPeriod]['team'] ?? [];
+        $missingOpponentStats = $periodBoxes[$missingPeriod]['opponent'] ?? [];
+        if (
+            array_diff_key($missingTeamStats, $shootingFields) !== []
+            || array_diff_key($missingOpponentStats, $shootingFields) !== []
+        ) {
+            return $periodBoxes;
+        }
+
+        $derivedSides = [];
+        $sideStats = [
+            [
+                'team',
+                $teams[0]['totals'] ?? [],
+                $periodBoxes[$existingPeriod]['team'] ?? [],
+                $missingTeamStats,
+                $periodScores[$missingPeriod]['team'] ?? null,
+            ],
+            [
+                'opponent',
+                $teams[1]['totals'] ?? [],
+                $periodBoxes[$existingPeriod]['opponent'] ?? [],
+                $missingOpponentStats,
+                $periodScores[$missingPeriod]['opponent'] ?? null,
+            ],
+        ];
+        foreach ($sideStats as [$side, $finalStats, $existingStats, $missingStats, $missingPeriodScore]) {
+            $derivedStats = [];
+            foreach ($finalStats as $field => $finalValue) {
+                if (!is_int($finalValue) || in_array($field, ['LC', 'TIED'], true)) {
+                    continue;
+                }
+                $existingValue = $existingStats[$field] ?? null;
+                if (!is_int($existingValue)) {
+                    continue;
+                }
+                if ($finalValue < $existingValue) {
+                    return $periodBoxes;
+                }
+                $derivedStats[$field] = $finalValue - $existingValue;
+            }
+
+            foreach (['FGM', 'FGA', 'TPM', 'TPA', 'FTM', 'FTA', 'PTS'] as $field) {
+                if (!array_key_exists($field, $derivedStats)) {
+                    return $periodBoxes;
+                }
+            }
+            if (!is_int($missingPeriodScore) || $derivedStats['PTS'] !== $missingPeriodScore) {
+                return $periodBoxes;
+            }
+            foreach ($missingStats as $field => $missingValue) {
+                if ($field === 'PTS') {
+                    continue;
+                }
+                if (
+                    !is_int($missingValue)
+                    || !array_key_exists($field, $derivedStats)
+                    || $derivedStats[$field] !== $missingValue
+                ) {
+                    return $periodBoxes;
+                }
+            }
+            $derivedSides[$side] = $derivedStats;
+        }
+
+        foreach ($derivedSides as $side => $stats) {
+            $periodBoxes[$missingPeriod][$side] = array_replace(
+                $periodBoxes[$missingPeriod][$side] ?? [],
+                $stats,
+            );
+        }
+
+        return $periodBoxes;
     }
 
     /**
